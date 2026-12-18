@@ -12,6 +12,8 @@ namespace Image_ToukaMan
         private Color accentColor = Color.FromArgb(96, 96, 96);
         private TextureBrush? checkerBrush;
         private Rectangle selectionRectangle;
+        private Rectangle brushPreviewBounds;
+        private bool brushPreviewIsCircle;
         private Rectangle viewport;
         private Point scrollOffset;
         private bool updatingScrollBars;
@@ -65,6 +67,34 @@ namespace Image_ToukaMan
         {
             get => selectionRectangle;
             set { selectionRectangle = value; Invalidate(); }
+        }
+
+        //-------------------------------------------------------------------------------
+        // 画像座標のブラシ外形範囲を保持し変更時に再描画する処理
+        //-------------------------------------------------------------------------------
+        public Rectangle BrushPreviewBounds
+        {
+            get => brushPreviewBounds;
+            set
+            {
+                if (brushPreviewBounds == value) return;
+                brushPreviewBounds = value;
+                Invalidate();
+            }
+        }
+
+        //-------------------------------------------------------------------------------
+        // ブラシ外形の円形表示を切り替えて再描画する処理
+        //-------------------------------------------------------------------------------
+        public bool BrushPreviewIsCircle
+        {
+            get => brushPreviewIsCircle;
+            set
+            {
+                if (brushPreviewIsCircle == value) return;
+                brushPreviewIsCircle = value;
+                Invalidate();
+            }
         }
 
         public Point ScrollOffset
@@ -214,7 +244,7 @@ namespace Image_ToukaMan
         }
 
         //-------------------------------------------------------------------------------
-        // 市松背景と画像の可視範囲、画像外周と選択範囲を描画する処理
+        // 市松背景と画像の可視範囲、選択範囲とブラシの外形を描画する処理
         //-------------------------------------------------------------------------------
         protected override void OnPaint(PaintEventArgs e)
         {
@@ -251,6 +281,24 @@ namespace Image_ToukaMan
                     using var border = new Pen(Color.DeepSkyBlue, 1) { DashStyle = DashStyle.Dash };
                     e.Graphics.FillRectangle(fill, rect);
                     e.Graphics.DrawRectangle(border, rect);
+                }
+                if (image is not null && !brushPreviewBounds.IsEmpty)
+                {
+                    var rect = new RectangleF((float)(brushPreviewBounds.X * ZoomFactor - scrollOffset.X),
+                        (float)(brushPreviewBounds.Y * ZoomFactor - scrollOffset.Y),
+                        (float)(brushPreviewBounds.Width * ZoomFactor), (float)(brushPreviewBounds.Height * ZoomFactor));
+                    using var white = new Pen(Color.White, 1);
+                    using var black = new Pen(Color.Black, 1) { DashStyle = DashStyle.Dash };
+                    if (brushPreviewIsCircle)
+                    {
+                        e.Graphics.DrawEllipse(white, rect);
+                        e.Graphics.DrawEllipse(black, rect);
+                    }
+                    else
+                    {
+                        e.Graphics.DrawRectangle(white, rect.X, rect.Y, rect.Width, rect.Height);
+                        e.Graphics.DrawRectangle(black, rect.X, rect.Y, rect.Width, rect.Height);
+                    }
                 }
             }
             finally { e.Graphics.Restore(state); }

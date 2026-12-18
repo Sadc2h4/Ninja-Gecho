@@ -57,6 +57,7 @@ namespace Image_ToukaMan
             finishMenuItem = new ToolStripMenuItem();
             viewMenuItem = new ToolStripMenuItem();
             toolbarVisibleMenuItem = new ToolStripMenuItem();
+            eraserSettingsVisibleMenuItem = new ToolStripMenuItem();
             statusbarVisibleMenuItem = new ToolStripMenuItem();
             convertMenuItem = new ToolStripMenuItem();
             helpMenuItem = new ToolStripMenuItem();
@@ -90,12 +91,26 @@ namespace Image_ToukaMan
             toolStripSeparator6 = new ToolStripSeparator();
             backgroundLabel = new ToolStripLabel();
             backgroundComboHost = new ToolStripControlHost(new ComboBox());
+            eraserToolStrip = new ToolStrip();
+            eraserShapeLabel = new ToolStripLabel();
+            eraserShapeComboHost = new ToolStripControlHost(new ComboBox());
+            eraserSettingsSeparator = new ToolStripSeparator();
+            eraserSizeLabel = new ToolStripLabel();
+            eraserSizeInputHost = new ToolStripControlHost(new NumericUpDown());
+            eraserSizeTrackHost = new ToolStripControlHost(new TrackBar());
             statusStrip1 = new StatusStrip();
             statusLabel = new ToolStripStatusLabel();
             modeStatusLabel = new ToolStripStatusLabel();
             canvasPanel = new Panel();
             canvas = new ImageCanvas();
             canvasMenuStrip = new ContextMenuStrip(components);
+            selectionEraseMenuItem = new ToolStripMenuItem();
+            selectionRestoreMenuItem = new ToolStripMenuItem();
+            selectionCropMenuItem = new ToolStripMenuItem();
+            selectionSaveMenuItem = new ToolStripMenuItem();
+            selectionCopyMenuItem = new ToolStripMenuItem();
+            selectionClearMenuItem = new ToolStripMenuItem();
+            selectionSeparator = new ToolStripSeparator();
             contextCopyMenuItem = new ToolStripMenuItem();
             contextFinishMenuItem = new ToolStripMenuItem();
             toolStripSeparator7 = new ToolStripSeparator();
@@ -105,6 +120,7 @@ namespace Image_ToukaMan
             contextRotateLeftMenuItem = new ToolStripMenuItem();
             menuStrip1.SuspendLayout();
             toolStrip1.SuspendLayout();
+            eraserToolStrip.SuspendLayout();
             statusStrip1.SuspendLayout();
             canvasMenuStrip.SuspendLayout();
             SuspendLayout();
@@ -255,7 +271,7 @@ namespace Image_ToukaMan
             // 
             // viewMenuItem
             // 
-            viewMenuItem.DropDownItems.AddRange(new ToolStripItem[] { toolbarVisibleMenuItem, statusbarVisibleMenuItem });
+            viewMenuItem.DropDownItems.AddRange(new ToolStripItem[] { toolbarVisibleMenuItem, eraserSettingsVisibleMenuItem, statusbarVisibleMenuItem });
             viewMenuItem.Name = "viewMenuItem";
             viewMenuItem.Size = new Size(72, 24);
             viewMenuItem.Text = "表示(&V)";
@@ -268,6 +284,14 @@ namespace Image_ToukaMan
             toolbarVisibleMenuItem.Name = "toolbarVisibleMenuItem";
             toolbarVisibleMenuItem.Size = new Size(186, 26);
             toolbarVisibleMenuItem.Text = "ツールバー(&T)";
+            //
+            // eraserSettingsVisibleMenuItem
+            //
+            eraserSettingsVisibleMenuItem.CheckOnClick = true;
+            eraserSettingsVisibleMenuItem.Checked = false;
+            eraserSettingsVisibleMenuItem.Name = "eraserSettingsVisibleMenuItem";
+            eraserSettingsVisibleMenuItem.Size = new Size(186, 26);
+            eraserSettingsVisibleMenuItem.Text = "消しゴム設定(&E)";
             // 
             // statusbarVisibleMenuItem
             // 
@@ -483,6 +507,51 @@ namespace Image_ToukaMan
             // 
             backgroundComboHost.Name = "backgroundComboHost";
             backgroundComboHost.Size = new Size(121, 56);
+            //
+            // eraserToolStrip
+            //
+            eraserToolStrip.Dock = DockStyle.Top;
+            eraserToolStrip.GripStyle = ToolStripGripStyle.Hidden;
+            eraserToolStrip.ImageScalingSize = new Size(20, 20);
+            eraserToolStrip.Items.AddRange(new ToolStripItem[] { eraserShapeLabel, eraserShapeComboHost, eraserSettingsSeparator, eraserSizeLabel, eraserSizeInputHost, eraserSizeTrackHost });
+            eraserToolStrip.Location = new Point(0, 91);
+            eraserToolStrip.Name = "eraserToolStrip";
+            eraserToolStrip.Padding = new Padding(6, 2, 6, 2);
+            eraserToolStrip.Size = new Size(1320, 33);
+            eraserToolStrip.TabIndex = 4;
+            eraserToolStrip.Visible = false;
+            //
+            // eraserShapeLabel
+            //
+            eraserShapeLabel.Name = "eraserShapeLabel";
+            eraserShapeLabel.Size = new Size(98, 26);
+            eraserShapeLabel.Text = "消しゴムの形";
+            //
+            // eraserShapeComboHost
+            //
+            eraserShapeComboHost.Name = "eraserShapeComboHost";
+            eraserShapeComboHost.Size = new Size(72, 26);
+            //
+            // eraserSettingsSeparator
+            //
+            eraserSettingsSeparator.Name = "eraserSettingsSeparator";
+            eraserSettingsSeparator.Size = new Size(6, 29);
+            //
+            // eraserSizeLabel
+            //
+            eraserSizeLabel.Name = "eraserSizeLabel";
+            eraserSizeLabel.Size = new Size(104, 26);
+            eraserSizeLabel.Text = "サイズ(1-200)";
+            //
+            // eraserSizeInputHost
+            //
+            eraserSizeInputHost.Name = "eraserSizeInputHost";
+            eraserSizeInputHost.Size = new Size(56, 26);
+            //
+            // eraserSizeTrackHost
+            //
+            eraserSizeTrackHost.Name = "eraserSizeTrackHost";
+            eraserSizeTrackHost.Size = new Size(160, 24);
             // 
             // statusStrip1
             // 
@@ -530,9 +599,57 @@ namespace Image_ToukaMan
             // canvasMenuStrip
             // 
             canvasMenuStrip.ImageScalingSize = new Size(20, 20);
-            canvasMenuStrip.Items.AddRange(new ToolStripItem[] { contextCopyMenuItem, contextFinishMenuItem, toolStripSeparator7, contextFlipHorizontalMenuItem, contextFlipVerticalMenuItem, contextRotateRightMenuItem, contextRotateLeftMenuItem });
+            canvasMenuStrip.Items.AddRange(new ToolStripItem[] { selectionEraseMenuItem, selectionRestoreMenuItem, selectionSaveMenuItem, selectionCopyMenuItem, selectionCropMenuItem, selectionClearMenuItem, selectionSeparator, contextCopyMenuItem, contextFinishMenuItem, toolStripSeparator7, contextFlipHorizontalMenuItem, contextFlipVerticalMenuItem, contextRotateRightMenuItem, contextRotateLeftMenuItem });
             canvasMenuStrip.Name = "canvasMenuStrip";
             canvasMenuStrip.Size = new Size(198, 154);
+            //
+            // selectionEraseMenuItem
+            //
+            selectionEraseMenuItem.Name = "selectionEraseMenuItem";
+            selectionEraseMenuItem.Size = new Size(300, 24);
+            selectionEraseMenuItem.Text = "選択範囲を透過する(消す)";
+            selectionEraseMenuItem.Visible = false;
+            //
+            // selectionRestoreMenuItem
+            //
+            selectionRestoreMenuItem.Name = "selectionRestoreMenuItem";
+            selectionRestoreMenuItem.Size = new Size(300, 24);
+            selectionRestoreMenuItem.Text = "選択範囲を不透明に戻す";
+            selectionRestoreMenuItem.Visible = false;
+            //
+            // selectionCropMenuItem
+            //
+            selectionCropMenuItem.Name = "selectionCropMenuItem";
+            selectionCropMenuItem.Size = new Size(300, 24);
+            selectionCropMenuItem.Text = "選択範囲で切り抜く(トリミング)";
+            selectionCropMenuItem.Visible = false;
+            //
+            // selectionSaveMenuItem
+            //
+            selectionSaveMenuItem.Name = "selectionSaveMenuItem";
+            selectionSaveMenuItem.Size = new Size(300, 24);
+            selectionSaveMenuItem.Text = "選択範囲を画像として保存...";
+            selectionSaveMenuItem.Visible = false;
+            //
+            // selectionCopyMenuItem
+            //
+            selectionCopyMenuItem.Name = "selectionCopyMenuItem";
+            selectionCopyMenuItem.Size = new Size(300, 24);
+            selectionCopyMenuItem.Text = "選択範囲をコピー";
+            selectionCopyMenuItem.Visible = false;
+            //
+            // selectionClearMenuItem
+            //
+            selectionClearMenuItem.Name = "selectionClearMenuItem";
+            selectionClearMenuItem.Size = new Size(300, 24);
+            selectionClearMenuItem.Text = "選択を解除";
+            selectionClearMenuItem.Visible = false;
+            //
+            // selectionSeparator
+            //
+            selectionSeparator.Name = "selectionSeparator";
+            selectionSeparator.Size = new Size(297, 6);
+            selectionSeparator.Visible = false;
             // 
             // contextCopyMenuItem
             // 
@@ -582,6 +699,7 @@ namespace Image_ToukaMan
             ClientSize = new Size(1320, 760);
             Controls.Add(canvasPanel);
             Controls.Add(statusStrip1);
+            Controls.Add(eraserToolStrip);
             Controls.Add(toolStrip1);
             Controls.Add(menuStrip1);
             Icon = (Icon)resources.GetObject("$this.Icon");
@@ -596,6 +714,8 @@ namespace Image_ToukaMan
             menuStrip1.PerformLayout();
             toolStrip1.ResumeLayout(false);
             toolStrip1.PerformLayout();
+            eraserToolStrip.ResumeLayout(false);
+            eraserToolStrip.PerformLayout();
             statusStrip1.ResumeLayout(false);
             statusStrip1.PerformLayout();
             canvasMenuStrip.ResumeLayout(false);
@@ -630,6 +750,7 @@ namespace Image_ToukaMan
         private ToolStripMenuItem finishMenuItem;
         private ToolStripMenuItem viewMenuItem;
         private ToolStripMenuItem toolbarVisibleMenuItem;
+        private ToolStripMenuItem eraserSettingsVisibleMenuItem;
         private ToolStripMenuItem statusbarVisibleMenuItem;
         private ToolStripMenuItem convertMenuItem;
         private ToolStripMenuItem helpMenuItem;
@@ -663,12 +784,26 @@ namespace Image_ToukaMan
         private ToolStripSeparator toolStripSeparator6;
         private ToolStripLabel backgroundLabel;
         private ToolStripControlHost backgroundComboHost;
+        private ToolStrip eraserToolStrip;
+        private ToolStripLabel eraserShapeLabel;
+        private ToolStripControlHost eraserShapeComboHost;
+        private ToolStripSeparator eraserSettingsSeparator;
+        private ToolStripLabel eraserSizeLabel;
+        private ToolStripControlHost eraserSizeInputHost;
+        private ToolStripControlHost eraserSizeTrackHost;
         private StatusStrip statusStrip1;
         private ToolStripStatusLabel statusLabel;
         private ToolStripStatusLabel modeStatusLabel;
         private Panel canvasPanel;
         private ImageCanvas canvas;
         private ContextMenuStrip canvasMenuStrip;
+        private ToolStripMenuItem selectionEraseMenuItem;
+        private ToolStripMenuItem selectionRestoreMenuItem;
+        private ToolStripMenuItem selectionCropMenuItem;
+        private ToolStripMenuItem selectionSaveMenuItem;
+        private ToolStripMenuItem selectionCopyMenuItem;
+        private ToolStripMenuItem selectionClearMenuItem;
+        private ToolStripSeparator selectionSeparator;
         private ToolStripMenuItem contextCopyMenuItem;
         private ToolStripMenuItem contextFinishMenuItem;
         private ToolStripSeparator toolStripSeparator7;

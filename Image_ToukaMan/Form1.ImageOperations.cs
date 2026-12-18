@@ -9,13 +9,21 @@ namespace Image_ToukaMan
         //-------------------------------------------------------------------------------
         private void Canvas_MouseDown(object? sender, MouseEventArgs e)
         {
-            if (currentBitmap is null || e.Button != MouseButtons.Left || currentMode == EditMode.Pan || canvas.IsPanning)
+            if (canvas.IsPanning)
+            {
+                if (isRectangleDragging) ClearSelection();
+                isErasing = false;
+                canvas.BrushPreviewBounds = Rectangle.Empty;
+                return;
+            }
+            if (currentBitmap is null || e.Button != MouseButtons.Left || currentMode == EditMode.Pan)
             {
                 return;
             }
 
             var imagePoint = canvas.ClientToImage(e.Location);
-            if (!IsInsideImage(imagePoint))
+            if (currentMode == EditMode.Rectangle) ClearSelection();
+            if (!IsInsideImage(imagePoint) && currentMode != EditMode.Eraser)
             {
                 return;
             }
@@ -25,7 +33,8 @@ namespace Image_ToukaMan
                 isRectangleDragging = true;
                 dragStartPoint = imagePoint;
                 dragCurrentPoint = imagePoint;
-                canvas.SelectionRectangle = CreateRectangle(dragStartPoint, dragCurrentPoint);
+                dragStartClientPoint = e.Location;
+                rectangleDragThresholdReached = false;
                 return;
             }
 
@@ -34,6 +43,7 @@ namespace Image_ToukaMan
                 BeginImageChange();
                 isErasing = true;
                 restoreOpaqueOnDrag = ModifierKeys.HasFlag(Keys.Shift);
+                previousEraserPoint = imagePoint;
                 ApplyBrush(imagePoint, restoreOpaqueOnDrag ? 255 : SelectedAlpha);
                 return;
             }
@@ -51,24 +61,28 @@ namespace Image_ToukaMan
 
             if (currentBitmap is null || currentMode == EditMode.Pan || canvas.IsPanning)
             {
+                canvas.BrushPreviewBounds = Rectangle.Empty;
                 return;
             }
+
+            canvas.BrushPreviewBounds = currentMode == EditMode.Eraser && canvas.ClientRectangle.Contains(e.Location)
+                ? ImageProcessor.GetBrushBounds(imagePoint, (int)eraserSizeInput.Value) : Rectangle.Empty;
+            canvas.BrushPreviewIsCircle = eraserShapeComboBox.SelectedIndex == 1;
 
             if (currentMode == EditMode.Rectangle && isRectangleDragging)
             {
-                dragCurrentPoint = ClampToImage(imagePoint);
-                canvas.SelectionRectangle = CreateRectangle(dragStartPoint, dragCurrentPoint);
+                UpdateRectangleSelection(e.Location);
                 return;
             }
 
-            if (currentMode == EditMode.Eraser && isErasing && e.Button == MouseButtons.Left && IsInsideImage(imagePoint))
+            if (currentMode == EditMode.Eraser && isErasing && e.Button == MouseButtons.Left)
             {
                 ApplyBrush(imagePoint, restoreOpaqueOnDrag ? 255 : SelectedAlpha);
             }
         }
 
         //-------------------------------------------------------------------------------
-        // パン操作を除外して範囲編集と消しゴム操作を終了する処理
+        // パン操作を除外して選択範囲を確定し消しゴム操作を終了する処理
         //-------------------------------------------------------------------------------
         private void Canvas_MouseUp(object? sender, MouseEventArgs e)
         {
@@ -79,20 +93,130 @@ namespace Image_ToukaMan
 
             if (currentMode == EditMode.Rectangle && isRectangleDragging)
             {
+                UpdateRectangleSelection(e.Location);
                 isRectangleDragging = false;
-                dragCurrentPoint = ClampToImage(canvas.ClientToImage(e.Location));
-                var rect = CreateRectangle(dragStartPoint, dragCurrentPoint);
-                canvas.SelectionRectangle = Rectangle.Empty;
-                if (rect.Width > 0 && rect.Height > 0)
+                if (!selectedRegion.IsEmpty)
                 {
-                    ApplyRectangle(rect, ModifierKeys.HasFlag(Keys.Shift) ? 255 : SelectedAlpha);
+                    statusLabel.Text = "範囲を選択しました。右クリックで操作を選べます。";
+                }
+                else
+                {
+                    ClearSelection();
                 }
             }
 
-            if (currentMode == EditMode.Eraser)
+            if (currentMode == EditMode.Eraser && isErasing)
             {
+                ApplyBrush(canvas.ClientToImage(e.Location), restoreOpaqueOnDrag ? 255 : SelectedAlpha);
                 isErasing = false;
             }
+        }
+
+        //-------------------------------------------------------------------------------
+        // 画面上で3px以上移動したドラッグの範囲を画像座標で保持する処理
+        //-------------------------------------------------------------------------------
+        private void UpdateRectangleSelection(Point clientPoint)
+        {
+            var dx = (double)clientPoint.X - dragStartClientPoint.X;
+            var dy = (double)clientPoint.Y - dragStartClientPoint.Y;
+            rectangleDragThresholdReached |= dx * dx + dy * dy >= 9;
+            if (!rectangleDragThresholdReached) return;
+            dragCurrentPoint = ClampToImage(canvas.ClientToImage(clientPoint));
+            selectedRegion = CreateRectangle(dragStartPoint, dragCurrentPoint);
+            canvas.SelectionRectangle = selectedRegion;
+        }
+
+        //-------------------------------------------------------------------------------
+        // キャンバスからマウスが出たときにブラシ枠と座標表示を解除する処理
+        //-------------------------------------------------------------------------------
+        private void Canvas_MouseLeave(object? sender, EventArgs e)
+        {
+            canvas.BrushPreviewBounds = Rectangle.Empty;
+            UpdateStatusText(null);
+        }
+
+        //-------------------------------------------------------------------------------
+        // 保持中の選択範囲とドラッグ状態を解除してキャンバスへ反映する処理
+        //-------------------------------------------------------------------------------
+        private void ClearSelection()
+        {
+            selectedRegion = Rectangle.Empty;
+            isRectangleDragging = false;
+            rectangleDragThresholdReached = false;
+            canvas.SelectionRectangle = Rectangle.Empty;
+        }
+
+        //-------------------------------------------------------------------------------
+        // 選択範囲の不透明度を変更して選択を解除する処理
+        //-------------------------------------------------------------------------------
+        private void ApplySelectionAlpha(int targetAlpha)
+        {
+            if (currentBitmap is null || selectedRegion.IsEmpty || canvas.IsPanning) return;
+            ApplyRectangle(selectedRegion, targetAlpha);
+            ClearSelection();
+        }
+
+        //-------------------------------------------------------------------------------
+        // 選択範囲を切り抜いて履歴を保存し画像と表示位置を更新する処理
+        //-------------------------------------------------------------------------------
+        private void CropSelection()
+        {
+            if (currentBitmap is null || selectedRegion.IsEmpty || canvas.IsPanning) return;
+            var cropped = ImageProcessor.CropBitmap(currentBitmap, selectedRegion);
+            try
+            {
+                BeginImageChange();
+            }
+            catch
+            {
+                cropped.Dispose();
+                throw;
+            }
+            var previous = currentBitmap;
+            currentBitmap = cropped;
+            ClearSelection();
+            canvas.BrushPreviewBounds = Rectangle.Empty;
+            RefreshCanvas(false);
+            previous.Dispose();
+            statusLabel.Text = $"選択範囲で切り抜きました: {cropped.Width} x {cropped.Height}";
+        }
+
+        //-------------------------------------------------------------------------------
+        // 編集画像と選択を保持したまま選択範囲だけをPNGで保存する処理
+        //-------------------------------------------------------------------------------
+        private void SaveSelection()
+        {
+            if (currentBitmap is null || selectedRegion.IsEmpty) return;
+            using var dialog = new SaveFileDialog
+            {
+                Filter = "PNG ファイル|*.png",
+                DefaultExt = "png",
+                AddExtension = true,
+                FileName = string.IsNullOrWhiteSpace(currentFilePath) ? "crop.png" : $"{Path.GetFileNameWithoutExtension(currentFilePath)}_crop.png"
+            };
+            if (dialog.ShowDialog(this) != DialogResult.OK) return;
+            try
+            {
+                using var cropped = ImageProcessor.CropBitmap(currentBitmap, selectedRegion);
+                cropped.Save(dialog.FileName, ImageFormat.Png);
+                statusLabel.Text = $"選択範囲を保存しました: {Path.GetFileName(dialog.FileName)}";
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, $"保存に失敗しました。\r\n{ex.Message}", "保存エラー", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        //-------------------------------------------------------------------------------
+        // 選択範囲を透過を保ったままコピーして選択状態を維持する処理
+        //-------------------------------------------------------------------------------
+        private void CopySelection()
+        {
+            if (currentBitmap is null || selectedRegion.IsEmpty) return;
+            using var cropped = ImageProcessor.CropBitmap(currentBitmap, selectedRegion);
+            CopyBitmapWithTransparencyToClipboard(cropped);
+            statusLabel.Text = "選択範囲をクリップボードにコピーしました。";
+            UpdateUiState();
         }
 
         //-------------------------------------------------------------------------------
@@ -171,6 +295,9 @@ namespace Image_ToukaMan
         //-------------------------------------------------------------------------------
         private void LoadBitmap(Bitmap bitmap, string? filePath)
         {
+            ClearSelection();
+            isErasing = false;
+            canvas.BrushPreviewBounds = Rectangle.Empty;
             ClearHistory();
             currentBitmap?.Dispose();
             currentBitmap = ImageProcessor.CloneBitmap(bitmap);
@@ -393,6 +520,9 @@ namespace Image_ToukaMan
                 return;
             }
 
+            ClearSelection();
+            isErasing = false;
+            canvas.BrushPreviewBounds = Rectangle.Empty;
             redoHistory.Add(ImageProcessor.CloneBitmap(currentBitmap));
             if (redoHistory.Count > HistoryLimit)
             {
@@ -417,6 +547,9 @@ namespace Image_ToukaMan
                 return;
             }
 
+            ClearSelection();
+            isErasing = false;
+            canvas.BrushPreviewBounds = Rectangle.Empty;
             undoHistory.Add(ImageProcessor.CloneBitmap(currentBitmap));
             if (undoHistory.Count > HistoryLimit)
             {

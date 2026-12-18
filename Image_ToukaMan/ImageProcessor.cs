@@ -3,6 +3,8 @@ using System.Runtime.InteropServices;
 
 namespace Image_ToukaMan
 {
+    internal enum BrushShape { Square, Circle }
+
     internal static class ImageProcessor
     {
         //-------------------------------------------------------------------------------
@@ -188,26 +190,102 @@ namespace Image_ToukaMan
         }
 
         //-------------------------------------------------------------------------------
-        // 消しゴムでこすった部分を透過する処理
+        // 指定した形とサイズの消しゴムを一点に押す処理
         //-------------------------------------------------------------------------------
-        internal static void ApplyBrush(Bitmap bitmap, Point point, int size, int targetAlpha)
+        internal static void ApplyBrush(Bitmap bitmap, Point point, int size, BrushShape shape, int targetAlpha)
         {
+            ApplyBrushLine(bitmap, point, point, size, shape, targetAlpha);
+        }
+
+        //-------------------------------------------------------------------------------
+        // ブラシの左上と大きさを画像座標で取得する処理
+        //-------------------------------------------------------------------------------
+        internal static Rectangle GetBrushBounds(Point point, int size)
+        {
+            if (size < 1 || size > 200) throw new ArgumentOutOfRangeException(nameof(size));
+            return new Rectangle(point.X - size / 2, point.Y - size / 2, size, size);
+        }
+
+        //-------------------------------------------------------------------------------
+        // 一度のロックで始点から終点までブラシを補間して途切れなく塗る処理
+        //-------------------------------------------------------------------------------
+        internal static void ApplyBrushLine(Bitmap bitmap, Point from, Point to, int size, BrushShape shape, int targetAlpha)
+        {
+            GetBrushBounds(from, size);
             EditBitmapPixels(bitmap, pixels =>
             {
-                var half = size / 2;
-                var left = Math.Max(0, point.X - half);
-                var top = Math.Max(0, point.Y - half);
-                var right = Math.Min(pixels.Width, left + size);
-                var bottom = Math.Min(pixels.Height, top + size);
-
-                for (var y = top; y < bottom; y++)
+                var dx = (double)to.X - from.X;
+                var dy = (double)to.Y - from.Y;
+                var steps = Math.Max(1, (int)Math.Ceiling(Math.Sqrt(dx * dx + dy * dy)));
+                for (var step = 0; step <= steps; step++)
                 {
-                    for (var x = left; x < right; x++)
-                    {
-                        pixels.SetAlpha(x, y, targetAlpha);
-                    }
+                    var point = new Point((int)Math.Round(from.X + dx * step / steps),
+                        (int)Math.Round(from.Y + dy * step / steps));
+                    StampBrush(pixels, point, size, shape, targetAlpha);
                 }
             });
+        }
+
+        //-------------------------------------------------------------------------------
+        // 画像内に重なるブラシの画素だけを四角または円の判定で塗る処理
+        //-------------------------------------------------------------------------------
+        private static void StampBrush(PixelBuffer pixels, Point point, int size, BrushShape shape, int targetAlpha)
+        {
+            var bounds = GetBrushBounds(point, size);
+            var clipped = Rectangle.Intersect(bounds, new Rectangle(0, 0, pixels.Width, pixels.Height));
+            var radius = size / 2d;
+            for (var y = clipped.Top; y < clipped.Bottom; y++)
+            {
+                for (var x = clipped.Left; x < clipped.Right; x++)
+                {
+                    var dx = x - bounds.Left + 0.5 - radius;
+                    var dy = y - bounds.Top + 0.5 - radius;
+                    if (shape == BrushShape.Circle && size > 2 && dx * dx + dy * dy > radius * radius) continue;
+                    pixels.SetAlpha(x, y, targetAlpha);
+                }
+            }
+        }
+
+        //-------------------------------------------------------------------------------
+        // 画像内に切り詰めた範囲を画素と解像度を保つ32bit ARGB画像へ切り出す処理
+        //-------------------------------------------------------------------------------
+        internal static Bitmap CropBitmap(Bitmap source, Rectangle rect)
+        {
+            var left = Math.Max(0L, rect.X);
+            var top = Math.Max(0L, rect.Y);
+            var right = Math.Min(source.Width, (long)rect.X + rect.Width);
+            var bottom = Math.Min(source.Height, (long)rect.Y + rect.Height);
+            if (right <= left || bottom <= top)
+                throw new ArgumentException("切り抜く範囲が画像内にありません。", nameof(rect));
+
+            var clipped = new Rectangle((int)left, (int)top, (int)(right - left), (int)(bottom - top));
+            var result = new Bitmap(clipped.Width, clipped.Height, PixelFormat.Format32bppArgb);
+            try
+            {
+                result.SetResolution(source.HorizontalResolution, source.VerticalResolution);
+                var sourceData = source.LockBits(clipped, ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+                try
+                {
+                    var targetData = result.LockBits(new Rectangle(Point.Empty, result.Size), ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
+                    try
+                    {
+                        var row = new byte[checked(clipped.Width * 4)];
+                        for (var y = 0; y < clipped.Height; y++)
+                        {
+                            Marshal.Copy(IntPtr.Add(sourceData.Scan0, y * sourceData.Stride), row, 0, row.Length);
+                            Marshal.Copy(row, 0, IntPtr.Add(targetData.Scan0, y * targetData.Stride), row.Length);
+                        }
+                    }
+                    finally { result.UnlockBits(targetData); }
+                }
+                finally { source.UnlockBits(sourceData); }
+                return result;
+            }
+            catch
+            {
+                result.Dispose();
+                throw;
+            }
         }
 
         //-------------------------------------------------------------------------------

@@ -83,6 +83,7 @@ namespace Image_ToukaMan
                     "convert" => RunConvert(options, json),
                     "transparent" => RunTransparent(options, json),
                     "resize" => RunResize(options, json),
+                    "crop" => RunCrop(options, json),
                     "info" => RunInfo(options, json),
                     _ => throw new UsageException($"未知のコマンドです: {command}")
                 };
@@ -107,6 +108,7 @@ namespace Image_ToukaMan
                 "convert" => ["--format", "--out"],
                 "transparent" => ["--out", "--mode", "--point", "--color", "--rect", "--tolerance", "--alpha"],
                 "resize" => ["--out", "--scale"],
+                "crop" => ["--out", "--rect"],
                 "info" => [],
                 _ => throw new UsageException($"未知のコマンドです: {command}")
             };
@@ -114,7 +116,7 @@ namespace Image_ToukaMan
             {
                 "convert" => ["--recursive", "--overwrite", "--json"],
                 "transparent" => ["--corners", "--finish", "--overwrite", "--json"],
-                "resize" => ["--overwrite", "--json"],
+                "resize" or "crop" => ["--overwrite", "--json"],
                 _ => ["--json"]
             };
             var options = new Options();
@@ -123,7 +125,7 @@ namespace Image_ToukaMan
                 var arg = args[i];
                 if (!arg.StartsWith('-')) { options.Inputs.Add(arg); continue; }
                 if (!values.Contains(arg) && !flags.Contains(arg)) throw new UsageException($"未知のオプションです: {arg}");
-                if (options.Values.ContainsKey(arg) && arg is not "--point" and not "--rect")
+                if (options.Values.ContainsKey(arg) && !(command == "transparent" && (arg is "--point" or "--rect")))
                     throw new UsageException($"オプションが重複しています: {arg}");
                 var value = "";
                 if (values.Contains(arg))
@@ -248,6 +250,26 @@ namespace Image_ToukaMan
             SavePng(bitmap, output, options.Has("--overwrite"));
             WriteResult(json, new { command = "resize", success = true, input, output, width = bitmap.Width, height = bitmap.Height },
                 $"拡大縮小が完了しました: {output}\n{bitmap.Width} x {bitmap.Height}");
+            return 0;
+        }
+
+        //-------------------------------------------------------------------------------
+        // 指定範囲が画像内であることを確認して切り抜いた画像をPNG保存する処理
+        //-------------------------------------------------------------------------------
+        private static int RunCrop(Options options, bool json)
+        {
+            var coordinates = ParseCoordinates(options.Get("--rect") ?? throw new UsageException("--rect は必須です。"), 4, "--rect");
+            var rect = new Rectangle(coordinates[0], coordinates[1], coordinates[2], coordinates[3]);
+            var input = ResolveInputImage(options.Inputs[0]);
+            using var source = ImageProcessor.LoadBitmapFromFile(input);
+            if (rect.X < 0 || rect.Y < 0 || rect.Width <= 0 || rect.Height <= 0 ||
+                (long)rect.X + rect.Width > source.Width || (long)rect.Y + rect.Height > source.Height)
+                throw new UsageException("四角形は画像内の座標と正の幅・高さを指定してください。");
+            var output = GetOutputPath(options, input, "_crop");
+            using var bitmap = ImageProcessor.CropBitmap(source, rect);
+            SavePng(bitmap, output, options.Has("--overwrite"));
+            WriteResult(json, new { command = "crop", success = true, input, output, x = rect.X, y = rect.Y, width = bitmap.Width, height = bitmap.Height },
+                $"切り抜きが完了しました: {output}\n{bitmap.Width} x {bitmap.Height}");
             return 0;
         }
 
@@ -392,6 +414,12 @@ namespace Image_ToukaMan
                     出力省略時は入力と同じ場所の <入力名>_<scale>percent.png です。
                     既存の出力先は --overwrite がなければ処理失敗になります。
 
+                Ninja_Gecho.exe crop <入力画像> --rect <x,y,w,h> [--out <出力.png>] [--overwrite] [--json]
+                    指定した四角形範囲を切り出してPNG保存します。--rect は必須です。
+                    画像からはみ出す範囲や正でない幅・高さは引数エラー(終了コード2)です。
+                    出力省略時は入力と同じ場所の <入力名>_crop.png です。
+                    既存の出力先は --overwrite がなければ処理失敗になります。
+
                 Ninja_Gecho.exe info <入力画像> [--json]
                     幅・高さ・完全透過と半透明のピクセル数、透過の有無を表示します。
 
@@ -405,6 +433,7 @@ namespace Image_ToukaMan
                   Ninja_Gecho.exe convert images --format png --recursive --json
                   Ninja_Gecho.exe transparent input.png --corners --tolerance 10
                   Ninja_Gecho.exe resize input.png --scale 200 --out large.png
+                  Ninja_Gecho.exe crop input.png --rect 10,10,100,80 --out crop.png
                 """;
         }
 

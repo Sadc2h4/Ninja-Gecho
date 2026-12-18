@@ -83,7 +83,7 @@ namespace Image_ToukaMan
         }
 
         //-------------------------------------------------------------------------------
-        // 消しゴムでこすった部分を透過する処理
+        // 消しゴムの前回位置から今回位置までを補間して透過する処理
         //-------------------------------------------------------------------------------
         private void ApplyBrush(Point point, int targetAlpha)
         {
@@ -92,7 +92,9 @@ namespace Image_ToukaMan
                 return;
             }
 
-            ImageProcessor.ApplyBrush(currentBitmap, point, EraserSize, targetAlpha);
+            ImageProcessor.ApplyBrushLine(currentBitmap, previousEraserPoint, point, (int)eraserSizeInput.Value,
+                eraserShapeComboBox.SelectedIndex == 1 ? BrushShape.Circle : BrushShape.Square, targetAlpha);
+            previousEraserPoint = point;
             RefreshCanvas();
         }
 
@@ -122,6 +124,8 @@ namespace Image_ToukaMan
             }
 
             BeginImageChange();
+            ClearSelection();
+            canvas.BrushPreviewBounds = Rectangle.Empty;
             currentBitmap.RotateFlip(type);
             RefreshCanvas();
         }
@@ -185,12 +189,13 @@ namespace Image_ToukaMan
         }
 
         //-------------------------------------------------------------------------------
-        // 画像とUIを更新し、新規読み込み時だけ表示位置を先頭に戻す処理
+        // 選択範囲を保持して画像とUIを更新し、指定時に表示位置を先頭へ戻す処理
         //-------------------------------------------------------------------------------
         private void RefreshCanvas(bool preserveScroll = true)
         {
             canvas.Image = currentBitmap;
-            canvas.SelectionRectangle = Rectangle.Empty;
+            canvas.SelectionRectangle = selectedRegion;
+            if (currentBitmap is null) canvas.BrushPreviewBounds = Rectangle.Empty;
             if (!preserveScroll) canvas.ScrollOffset = Point.Empty;
             UpdateWindowTitle();
             UpdateUiState();
@@ -280,8 +285,9 @@ namespace Image_ToukaMan
         {
             var text =
                 "左クリックで透過または半透明化します。\r\n" +
-                "塗りつぶしは連続領域、色選択は同色全体、四角形は範囲指定、消しゴムはドラッグ対応です。\r\n" +
-                "四角形と消しゴムは Shift を押しながら使うと不透明(255)へ戻せます。\r\n" +
+                "塗りつぶしは連続領域、色選択は同色全体、消しゴムはドラッグ対応です。\r\n" +
+                "四角形はドラッグで範囲を置き、右クリックから「透過する / 不透明に戻す / 切り抜く / 画像として保存 / コピー」を選べます(Delete で透過、Esc で解除)。\r\n" +
+                "消しゴムは Shift を押しながら使うと不透明(255)へ戻せます。形とサイズは「表示 > 消しゴム設定」で変更できます。\r\n" +
                 "Ctrl+マウスホイールで拡大率を変更できます。\r\n" +
                 "拡大時はマウスホイールの押し込みドラッグ、または移動モードの左ドラッグで表示位置を移動できます。\r\n" +
                 "画像をウィンドウへドロップすると編集用に開きます。\r\n" +

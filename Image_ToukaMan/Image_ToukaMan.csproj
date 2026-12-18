@@ -11,9 +11,9 @@
     <AssemblyName>Ninja_Gecho</AssemblyName>
     <Product>Ninja_Gecho</Product>
     <Title>Ninja_Gecho</Title>
-    <Version>1.5.0</Version>
-    <AssemblyVersion>1.5.0.0</AssemblyVersion>
-    <FileVersion>1.5.0.0</FileVersion>
+    <Version>1.6.0</Version>
+    <AssemblyVersion>1.6.0.0</AssemblyVersion>
+    <FileVersion>1.6.0.0</FileVersion>
     <Authors>C2H4</Authors>
     <GenerateAssemblyCompanyAttribute>false</GenerateAssemblyCompanyAttribute>
     <DebugType>none</DebugType>

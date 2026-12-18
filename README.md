@@ -16,7 +16,7 @@ Ninja_Gecho is a lightweight Windows tool for making image backgrounds transpare
 
 ## ダウンロード
 
-<a href="https://github.com/Sadc2h4/Ninja-Gecho/releases/tag/v1.5">
+<a href="https://github.com/Sadc2h4/Ninja-Gecho/releases/tag/v1.6">
   <img
     src="https://raw.githubusercontent.com/Sadc2h4/brand-assets/main/button/Download_Button_1.png"
     alt="Download .zip"
@@ -31,21 +31,20 @@ Ninja_Gecho is a lightweight Windows tool for making image backgrounds transpare
 | 塗りつぶしモード / Bucket | クリックした点と同じ色がつながっている範囲を透過します. |
 | 主線保護塗りつぶし / Protected Bucket | Broken line art の線抜けを保護し,内側への透過漏れを軽減します. |
 | 色選択モード / Color Select | クリックした色に近いピクセルを画像全体から透過します. |
-| 四角形モード / Rectangle | 指定した rectangular area を透過します. |
-| 消しゴムモード / Eraser | 16x16 pixel eraser で部分的に透過します. |
+| 四角形モード / Rectangle | 範囲を置いてから右クリックで,透過 / 不透明に戻す / 切り抜き / 画像として保存 / コピーを選べます. |
+| 消しゴムモード / Eraser | 四角または丸の eraser で部分的に透過します.サイズは 1〜200 pixel で,`表示 > 消しゴム設定` から変更できます. |
 | フィニッシュ / Finish | 透明部分のふちに残った半端な色をなじませます. |
 | 現在の拡大率で保存 / Save Current Zoom | 25%, 50%, 200%, 400% など,表示倍率に合わせて pixel-perfect resized PNG を保存します. |
 | 対応形式 / Input formats | PNG, JPEG(JFIF), BMP, GIF, TIFF, WebP を読み込めます. |
 | 画像変換 / Image conversion | メニューの『画像変換』を押してからドロップすると,対応画像を PNG / JPEG / BMP に一括変換します. |
 | 移動モード / Pan | 拡大時にマウスホイール押し込みドラッグ,または移動モードボタンを押して左ドラッグすると表示位置を移動できます.もう一度押すと直前のモードへ戻ります. |
-| コマンドライン / CLI | GUIを開かずに透過,拡張子変換,拡大縮小,画像情報取得を実行できます.JSON出力にも対応しています. |
+| コマンドライン / CLI | GUIを開かずに透過,拡張子変換,拡大縮小,切り抜き,画像情報取得を実行できます.JSON出力にも対応しています. |
 
-## Latest Changes / v1.5
+## Latest Changes / v1.6
 
-- ドロップ時の確認ダイアログを廃止しました.通常時は編集用に開き,画像変換スクリーンの表示中は拡張子変換を行います.
-- 拡大時にスクロール位置が左上へ戻る不具合を修正し,移動モードとマウスホイール押し込みドラッグを追加しました.
-- 市松模様を画面固定の16pxセルに統一し,拡大縮小で模様がずれる問題を修正しました.
-- コマンドライン実行に対応しました.透過,一括変換,拡大縮小,画像情報取得を自動化できます.
+- 四角形モードはドラッグで範囲を置き,右クリックから透過 / 不透明に戻す / 切り抜き / 画像として保存 / コピーを選ぶ方式になりました.切り抜きは Undo に対応し,Delete で透過,Esc で選択解除できます.
+- `表示 > 消しゴム設定` で四角 / 丸とサイズ 1〜200 pixel を選べる設定バーを追加しました.マウス位置にプレビュー枠を表示し,速いドラッグでも途切れずに塗れます.
+- CLI に `crop` を追加しました.`--rect x,y,w,h` で指定した範囲を PNG に切り抜き,JSON 出力にも対応します.
 
 ## Setup
 
@@ -66,6 +65,8 @@ Ninja_Gecho.exe
 6. `ファイル > 現在の拡大率で保存` で,表示倍率のサイズにピクセルを保ったままリサイズして PNG 保存します.
 7. 画像をウィンドウへドラッグ&ドロップすると編集用に開きます.複数ファイルの場合は最初の対応画像を開きます.
 8. メニューバーの `画像変換` を押してから画像やフォルダをスクリーンへドロップすると,PNG / JPEG / BMP に一括変換できます.変換結果は `変換後_形式名` フォルダに保存します.スクリーンは変換完了または右上の × ボタンで解除されます.
+9. `四角形モード` で左ドラッグして範囲を置き,右クリックから透過 / 不透明に戻す / 切り抜き / 画像として保存 / コピーを選びます.保存とコピー後は選択を保持します.キャンバスにフォーカスがあるときは Delete で透過,Esc で解除できます.
+10. `表示 > 消しゴム設定` で設定バーを表示し,四角 / 丸とサイズ 1〜200 pixel を選びます.数値入力とスライダーは連動し,メインのツールバーとは独立して表示 / 非表示にできます.消しゴムを Shift を押しながら使うと不透明(255)へ戻せます.
 
 Ctrl+ホイールでカーソル位置を基準にズームし,ホイールで縦スクロール,Shift+ホイールで横スクロールできます.
 拡大時はマウスホイール押し込みドラッグ,または `移動モード` の左ドラッグで表示位置を移動します.
@@ -80,20 +81,22 @@ Run commands without opening the GUI.引数なしではGUIを開き,既存の対
 | `convert <入力...> --format <png\|jpeg\|bmp>` | 画像またはフォルダを一括変換します.`jpg` は `jpeg` の別名です.`--out <フォルダ>` 省略時は各入力の場所の `変換後_形式名` へ保存します.`--recursive` でフォルダを再帰検索し,同形式はスキップします.JPEG/BMPの透過部分は白で合成します. |
 | `transparent <入力画像>` | 透過処理してPNGを保存します.`--mode <fill\|protected\|color>` は連続領域 / 主線保護 / 同色全体です.既定は `fill` です. |
 | `resize <入力画像> --scale <1〜1000>` | 整数のパーセントで指定し,ニアレストネイバーでピクセル境界を維持してPNGを保存します. |
+| `crop <入力画像> --rect <x,y,w,h>` | 必須の `--rect` で指定した四角形を切り抜いてPNGを保存します.画像からはみ出す指定や正でない幅・高さは引数エラー(終了コード2)になります. |
 | `info <入力画像>` | 幅,高さ,完全透過と半透明の画素数,透過の有無を表示します. |
 
 `transparent` は `--point x,y` と `--rect x,y,w,h` を複数指定できます.`--corners` は四隅を起点にし,point/color/rect がない場合の既定動作です.
 `--color "#RRGGBB"` は color モードの基準色を直接指定します.`--tolerance 0〜255` は誤差許容度,`--alpha 0〜255` は処理後の不透明度で,いずれも既定は0です.
 point/corners/color → rect → `--finish` (ふちのなじませ)の順に適用します.完全透過の起点はスキップし,範囲外の座標は引数エラーになります.
 
-`transparent` と `resize` の `--out <出力.png>` 省略時は,それぞれ入力と同じフォルダに `<入力名>_transparent.png`, `<入力名>_<scale>percent.png` を保存します.
-`--overwrite` で同名を上書きできます.省略時,convert は `_1`, `_2` の連番で保存し,transparent / resize は既存の出力先があると終了コード1になります.
+`transparent`, `resize`, `crop` の `--out <出力.png>` 省略時は,それぞれ入力と同じフォルダに `<入力名>_transparent.png`, `<入力名>_<scale>percent.png`, `<入力名>_crop.png` を保存します.
+`--overwrite` で同名を上書きできます.省略時,convert は `_1`, `_2` の連番で保存し,transparent / resize / crop は既存の出力先があると終了コード1になります.
 
 ```text
 Ninja_Gecho.exe convert images --format png --recursive --out converted --json
 Ninja_Gecho.exe transparent input.png --corners --tolerance 10 --out transparent.png
 Ninja_Gecho.exe transparent input.png --mode color --color "#FFFFFF" --rect 10,10,20,20 --finish
 Ninja_Gecho.exe resize input.png --scale 200 --out large.png
+Ninja_Gecho.exe crop input.png --rect 10,10,100,80 --out crop.png --json
 Ninja_Gecho.exe info input.png --json
 ```
 

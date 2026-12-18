@@ -5,7 +5,6 @@ namespace Image_ToukaMan
     public partial class Form1 : Form
     {
         private const int HistoryLimit = 20;
-        private const int EraserSize = 16;
 
         private readonly List<Bitmap> undoHistory = [];
         private readonly List<Bitmap> redoHistory = [];
@@ -27,6 +26,9 @@ namespace Image_ToukaMan
         private TrackBar toleranceTrackBar = null!;
         private ComboBox zoomComboBox = null!;
         private ComboBox backgroundComboBox = null!;
+        private ComboBox eraserShapeComboBox = null!;
+        private NumericUpDown eraserSizeInput = null!;
+        private TrackBar eraserSizeTrackBar = null!;
 
         private Bitmap? currentBitmap;
         private string? currentFilePath;
@@ -38,6 +40,10 @@ namespace Image_ToukaMan
         private bool restoreOpaqueOnDrag;
         private Point dragStartPoint;
         private Point dragCurrentPoint;
+        private Point dragStartClientPoint;
+        private bool rectangleDragThresholdReached;
+        private Rectangle selectedRegion;
+        private Point previousEraserPoint;
         private int currentZoomPercent = 100;
 
         private readonly string? initialFilePath;
@@ -89,6 +95,9 @@ namespace Image_ToukaMan
             toleranceTrackBar = (TrackBar)toleranceTrackHost.Control;
             zoomComboBox = (ComboBox)zoomComboHost.Control;
             backgroundComboBox = (ComboBox)backgroundComboHost.Control;
+            eraserShapeComboBox = (ComboBox)eraserShapeComboHost.Control;
+            eraserSizeInput = (NumericUpDown)eraserSizeInputHost.Control;
+            eraserSizeTrackBar = (TrackBar)eraserSizeTrackHost.Control;
 
             ConfigureNumberInput(alphaInput, 0);
             ConfigureNumberInput(toleranceInput, 0);
@@ -110,6 +119,21 @@ namespace Image_ToukaMan
             backgroundComboBox.Items.AddRange(["灰", "緑", "黒", "白"]);
             backgroundComboBox.SelectedItem = "灰";
             ConfigureHost(backgroundComboHost, 72);
+
+            eraserShapeComboBox.DropDownStyle = ComboBoxStyle.DropDownList;
+            eraserShapeComboBox.Width = 72;
+            eraserShapeComboBox.Items.AddRange(["四角", "丸"]);
+            eraserShapeComboBox.SelectedIndex = 0;
+            ConfigureHost(eraserShapeComboHost, 72);
+            ConfigureNumberInput(eraserSizeInput, 16);
+            eraserSizeInput.Minimum = 1;
+            eraserSizeInput.Maximum = 200;
+            ConfigureHost(eraserSizeInputHost, 56);
+            ConfigureTrackBar(eraserSizeTrackBar, 16);
+            eraserSizeTrackBar.Minimum = 1;
+            eraserSizeTrackBar.Maximum = 200;
+            eraserSizeTrackBar.Width = 160;
+            ConfigureHost(eraserSizeTrackHost, 160);
         }
 
         //-------------------------------------------------------------------------------
@@ -182,6 +206,7 @@ namespace Image_ToukaMan
             usageMenuItem.Click += (_, _) => ShowHelpMessage();
 
             toolbarVisibleMenuItem.CheckedChanged += (_, _) => toolStrip1.Visible = toolbarVisibleMenuItem.Checked;
+            eraserSettingsVisibleMenuItem.CheckedChanged += (_, _) => eraserToolStrip.Visible = eraserSettingsVisibleMenuItem.Checked;
             statusbarVisibleMenuItem.CheckedChanged += (_, _) => statusStrip1.Visible = statusbarVisibleMenuItem.Checked;
 
             openButton.Click += (_, _) => OpenImage();
@@ -198,6 +223,12 @@ namespace Image_ToukaMan
             finishButton.Click += (_, _) => FinishEdges();
 
             contextCopyMenuItem.Click += (_, _) => CopyImageToClipboard();
+            selectionEraseMenuItem.Click += (_, _) => ApplySelectionAlpha(SelectedAlpha);
+            selectionRestoreMenuItem.Click += (_, _) => ApplySelectionAlpha(255);
+            selectionCropMenuItem.Click += (_, _) => CropSelection();
+            selectionSaveMenuItem.Click += (_, _) => SaveSelection();
+            selectionCopyMenuItem.Click += (_, _) => CopySelection();
+            selectionClearMenuItem.Click += (_, _) => ClearSelection();
             contextFinishMenuItem.Click += (_, _) => FinishEdges();
             contextFlipHorizontalMenuItem.Click += (_, _) => ApplyTransform(RotateFlipType.RotateNoneFlipX);
             contextFlipVerticalMenuItem.Click += (_, _) => ApplyTransform(RotateFlipType.RotateNoneFlipY);
@@ -208,6 +239,8 @@ namespace Image_ToukaMan
             alphaTrackBar.ValueChanged += (_, _) => SyncAlphaFromTrack();
             toleranceInput.ValueChanged += (_, _) => SyncToleranceFromInput();
             toleranceTrackBar.ValueChanged += (_, _) => SyncToleranceFromTrack();
+            eraserSizeInput.ValueChanged += (_, _) => SyncEraserSizeFromInput();
+            eraserSizeTrackBar.ValueChanged += (_, _) => SyncEraserSizeFromTrack();
             zoomComboBox.SelectedIndexChanged += (_, _) => ApplyZoomSelection();
             zoomComboBox.Leave += (_, _) => ApplyZoomSelection();
             zoomComboBox.KeyDown += ZoomComboBox_KeyDown;
@@ -216,7 +249,7 @@ namespace Image_ToukaMan
             canvas.MouseDown += Canvas_MouseDown;
             canvas.MouseMove += Canvas_MouseMove;
             canvas.MouseUp += Canvas_MouseUp;
-            canvas.MouseLeave += (_, _) => UpdateStatusText(null);
+            canvas.MouseLeave += Canvas_MouseLeave;
             canvas.MouseWheel += Canvas_MouseWheel;
             canvasPanel.MouseWheel += Canvas_MouseWheel;
             toolStrip1.MouseWheel += Canvas_MouseWheel;
@@ -346,11 +379,37 @@ namespace Image_ToukaMan
         }
 
         //-------------------------------------------------------------------------------
-        // 画像の有無に応じて右クリックメニューを有効にする処理
+        // 消しゴムの数値入力をスライダーへ反映する処理
+        //-------------------------------------------------------------------------------
+        private void SyncEraserSizeFromInput()
+        {
+            if (eraserSizeTrackBar.Value != (int)eraserSizeInput.Value)
+                eraserSizeTrackBar.Value = (int)eraserSizeInput.Value;
+        }
+
+        //-------------------------------------------------------------------------------
+        // 消しゴムのスライダーを数値入力へ反映する処理
+        //-------------------------------------------------------------------------------
+        private void SyncEraserSizeFromTrack()
+        {
+            if (eraserSizeInput.Value != eraserSizeTrackBar.Value)
+                eraserSizeInput.Value = eraserSizeTrackBar.Value;
+        }
+
+        //-------------------------------------------------------------------------------
+        // 選択範囲メニューの表示と画像操作の有効状態を切り替える処理
         //-------------------------------------------------------------------------------
         private void CanvasMenuStrip_Opening(object? sender, System.ComponentModel.CancelEventArgs e)
         {
             var hasImage = currentBitmap is not null;
+            var hasSelection = hasImage && !selectedRegion.IsEmpty && !isRectangleDragging;
+            selectionEraseMenuItem.Visible = hasSelection;
+            selectionRestoreMenuItem.Visible = hasSelection;
+            selectionCropMenuItem.Visible = hasSelection;
+            selectionSaveMenuItem.Visible = hasSelection;
+            selectionCopyMenuItem.Visible = hasSelection;
+            selectionClearMenuItem.Visible = hasSelection;
+            selectionSeparator.Visible = hasSelection;
             foreach (ToolStripItem item in canvasMenuStrip.Items)
             {
                 if (item is ToolStripSeparator)
@@ -452,9 +511,17 @@ namespace Image_ToukaMan
         private void SetEditMode(EditMode mode)
         {
             if (mode == EditMode.Pan && currentMode != EditMode.Pan) previousEditMode = currentMode;
-            isRectangleDragging = false;
+            // 選択範囲は四角形モードと移動モードの間だけ保持し、他のモードへ切り替えたら解除する
+            if (mode is EditMode.Rectangle or EditMode.Pan)
+            {
+                isRectangleDragging = false;
+            }
+            else
+            {
+                ClearSelection();
+            }
             isErasing = false;
-            canvas.SelectionRectangle = Rectangle.Empty;
+            canvas.BrushPreviewBounds = Rectangle.Empty;
             currentMode = mode;
             canvas.PanWithLeftButton = mode == EditMode.Pan;
             UpdateModeChecks();
@@ -507,10 +574,24 @@ namespace Image_ToukaMan
         }
 
         //-------------------------------------------------------------------------------
-        // 保存と貼り付けのショートカットを処理する処理
+        // キャンバス上の選択操作と保存・貼り付けのショートカットを処理する処理
         //-------------------------------------------------------------------------------
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
+            if (canvas.Focused)
+            {
+                if (keyData == Keys.Escape)
+                {
+                    ClearSelection();
+                    return true;
+                }
+                if (keyData == Keys.Delete && !selectedRegion.IsEmpty && !isRectangleDragging && !canvas.IsPanning)
+                {
+                    ApplySelectionAlpha(SelectedAlpha);
+                    return true;
+                }
+            }
+
             if (keyData == (Keys.Control | Keys.V))
             {
                 PasteImageFromClipboard();
