@@ -1,5 +1,4 @@
 using System.Drawing.Imaging;
-using System.Runtime.InteropServices;
 
 namespace Image_ToukaMan
 {
@@ -22,41 +21,7 @@ namespace Image_ToukaMan
             }
 
             BeginImageChange();
-            EditBitmapPixels(currentBitmap, pixels =>
-            {
-                var sourceColor = pixels.GetColor(startPoint.X, startPoint.Y);
-                var visited = new bool[pixels.Width * pixels.Height];
-                var queue = new Queue<Point>();
-                queue.Enqueue(startPoint);
-
-                while (queue.Count > 0)
-                {
-                    var point = queue.Dequeue();
-                    if (point.X < 0 || point.Y < 0 || point.X >= pixels.Width || point.Y >= pixels.Height)
-                    {
-                        continue;
-                    }
-
-                    var index = (point.Y * pixels.Width) + point.X;
-                    if (visited[index])
-                    {
-                        continue;
-                    }
-
-                    visited[index] = true;
-                    if (!pixels.IsColorMatch(point.X, point.Y, sourceColor, Tolerance))
-                    {
-                        continue;
-                    }
-
-                    pixels.SetAlpha(point.X, point.Y, targetAlpha);
-                    queue.Enqueue(new Point(point.X - 1, point.Y));
-                    queue.Enqueue(new Point(point.X + 1, point.Y));
-                    queue.Enqueue(new Point(point.X, point.Y - 1));
-                    queue.Enqueue(new Point(point.X, point.Y + 1));
-                }
-            });
-
+            ImageProcessor.FloodFill(currentBitmap, startPoint, targetAlpha, Tolerance);
             RefreshCanvas();
         }
 
@@ -77,42 +42,7 @@ namespace Image_ToukaMan
             }
 
             BeginImageChange();
-            EditBitmapPixels(currentBitmap, pixels =>
-            {
-                var sourceColor = pixels.GetColor(startPoint.X, startPoint.Y);
-                var protectedLineMask = CreateProtectedLineMask(pixels, sourceColor, Tolerance);
-                var visited = new bool[pixels.Width * pixels.Height];
-                var queue = new Queue<Point>();
-                queue.Enqueue(startPoint);
-
-                while (queue.Count > 0)
-                {
-                    var point = queue.Dequeue();
-                    if (point.X < 0 || point.Y < 0 || point.X >= pixels.Width || point.Y >= pixels.Height)
-                    {
-                        continue;
-                    }
-
-                    var index = (point.Y * pixels.Width) + point.X;
-                    if (visited[index] || protectedLineMask[index])
-                    {
-                        continue;
-                    }
-
-                    visited[index] = true;
-                    if (!pixels.IsColorMatch(point.X, point.Y, sourceColor, Tolerance))
-                    {
-                        continue;
-                    }
-
-                    pixels.SetAlpha(point.X, point.Y, targetAlpha);
-                    queue.Enqueue(new Point(point.X - 1, point.Y));
-                    queue.Enqueue(new Point(point.X + 1, point.Y));
-                    queue.Enqueue(new Point(point.X, point.Y - 1));
-                    queue.Enqueue(new Point(point.X, point.Y + 1));
-                }
-            });
-
+            ImageProcessor.ProtectedFloodFill(currentBitmap, startPoint, targetAlpha, Tolerance);
             RefreshCanvas();
         }
 
@@ -133,21 +63,7 @@ namespace Image_ToukaMan
             }
 
             BeginImageChange();
-            EditBitmapPixels(currentBitmap, pixels =>
-            {
-                var sourceColor = pixels.GetColor(point.X, point.Y);
-                for (var y = 0; y < pixels.Height; y++)
-                {
-                    for (var x = 0; x < pixels.Width; x++)
-                    {
-                        if (pixels.IsColorMatch(x, y, sourceColor, Tolerance))
-                        {
-                            pixels.SetAlpha(x, y, targetAlpha);
-                        }
-                    }
-                }
-            });
-
+            ImageProcessor.ApplyColorSelection(currentBitmap, currentBitmap.GetPixel(point.X, point.Y), targetAlpha, Tolerance);
             RefreshCanvas();
         }
 
@@ -162,18 +78,7 @@ namespace Image_ToukaMan
             }
 
             BeginImageChange();
-            EditBitmapPixels(currentBitmap, pixels =>
-            {
-                var clipped = Rectangle.Intersect(rect, new Rectangle(0, 0, pixels.Width, pixels.Height));
-                for (var y = clipped.Top; y < clipped.Bottom; y++)
-                {
-                    for (var x = clipped.Left; x < clipped.Right; x++)
-                    {
-                        pixels.SetAlpha(x, y, targetAlpha);
-                    }
-                }
-            });
-
+            ImageProcessor.ApplyRectangle(currentBitmap, rect, targetAlpha);
             RefreshCanvas();
         }
 
@@ -187,23 +92,7 @@ namespace Image_ToukaMan
                 return;
             }
 
-            EditBitmapPixels(currentBitmap, pixels =>
-            {
-                var half = EraserSize / 2;
-                var left = Math.Max(0, point.X - half);
-                var top = Math.Max(0, point.Y - half);
-                var right = Math.Min(pixels.Width, left + EraserSize);
-                var bottom = Math.Min(pixels.Height, top + EraserSize);
-
-                for (var y = top; y < bottom; y++)
-                {
-                    for (var x = left; x < right; x++)
-                    {
-                        pixels.SetAlpha(x, y, targetAlpha);
-                    }
-                }
-            });
-
+            ImageProcessor.ApplyBrush(currentBitmap, point, EraserSize, targetAlpha);
             RefreshCanvas();
         }
 
@@ -218,31 +107,13 @@ namespace Image_ToukaMan
             }
 
             BeginImageChange();
-            using var source = CloneBitmap(currentBitmap);
-            EditBitmapPixels(currentBitmap, targetPixels =>
-            {
-                ReadBitmapPixels(source, sourcePixels =>
-                {
-                    for (var y = 1; y < sourcePixels.Height - 1; y++)
-                    {
-                        for (var x = 1; x < sourcePixels.Width - 1; x++)
-                        {
-                            var center = sourcePixels.GetColor(x, y);
-                            if (center.A == 0 || !HasTransparentNeighbor(sourcePixels, x, y))
-                            {
-                                continue;
-                            }
-
-                            var alpha = EstimateEdgeAlpha(sourcePixels, x, y);
-                            targetPixels.SetAlpha(x, y, alpha);
-                        }
-                    }
-                });
-            });
-
+            ImageProcessor.FinishEdges(currentBitmap);
             RefreshCanvas();
         }
 
+        //-------------------------------------------------------------------------------
+        // 履歴を保存して画像を回転または反転する処理
+        //-------------------------------------------------------------------------------
         private void ApplyTransform(RotateFlipType type)
         {
             if (currentBitmap is null)
@@ -255,11 +126,17 @@ namespace Image_ToukaMan
             RefreshCanvas();
         }
 
+        //-------------------------------------------------------------------------------
+        // 選択された倍率をキャンバスへ反映する処理
+        //-------------------------------------------------------------------------------
         private void ApplyZoomSelection()
         {
             SetZoomPercent(GetSelectedZoomPercent(), true);
         }
 
+        //-------------------------------------------------------------------------------
+        // 選択した背景色をキャンバスへ設定する処理
+        //-------------------------------------------------------------------------------
         private void ApplyBackgroundSelection()
         {
             canvas.AccentColor = backgroundComboBox.SelectedItem?.ToString() switch
@@ -269,10 +146,11 @@ namespace Image_ToukaMan
                 "白" => Color.FromArgb(170, 170, 170),
                 _ => Color.FromArgb(96, 96, 96)
             };
-            UpdateCanvasPanelBackground();
-            canvas.Invalidate();
         }
 
+        //-------------------------------------------------------------------------------
+        // 倍率の入力を解析してパーセント値を取得する処理
+        //-------------------------------------------------------------------------------
         private int GetSelectedZoomPercent()
         {
             var text = zoomComboBox.Text;
@@ -284,7 +162,10 @@ namespace Image_ToukaMan
             return int.TryParse(text.Replace("%", string.Empty).Trim(), out var value) ? value : currentZoomPercent;
         }
 
-        private void SetZoomPercent(int zoomPercent, bool snapToPreset)
+        //-------------------------------------------------------------------------------
+        // 倍率を範囲内に補正し指定の位置を基準にズームする処理
+        //-------------------------------------------------------------------------------
+        private void SetZoomPercent(int zoomPercent, bool snapToPreset, Point? anchor = null)
         {
             var normalized = Math.Clamp(zoomPercent, 20, 400);
             currentZoomPercent = normalized;
@@ -299,61 +180,35 @@ namespace Image_ToukaMan
                 zoom = normalized / 100f;
             }
 
-            canvas.Zoom = zoom;
+            canvas.SetZoom(zoom, anchor);
             zoomComboBox.Text = $"{normalized}%";
-            UpdateCanvasSize();
         }
 
+        //-------------------------------------------------------------------------------
+        // 画像とUIを更新し、新規読み込み時だけ表示位置を先頭に戻す処理
+        //-------------------------------------------------------------------------------
         private void RefreshCanvas(bool preserveScroll = true)
         {
-            void Refresh()
-            {
-                canvas.Image = currentBitmap;
-                canvas.SelectionRectangle = Rectangle.Empty;
-                UpdateCanvasSize();
-                UpdateWindowTitle();
-                UpdateUiState();
-                canvas.Invalidate();
-            }
-
-            if (preserveScroll)
-            {
-                PreserveCanvasScroll(Refresh);
-                return;
-            }
-
-            Refresh();
-            canvasPanel.AutoScrollPosition = Point.Empty;
+            canvas.Image = currentBitmap;
+            canvas.SelectionRectangle = Rectangle.Empty;
+            if (!preserveScroll) canvas.ScrollOffset = Point.Empty;
+            UpdateWindowTitle();
+            UpdateUiState();
+            canvas.Invalidate();
         }
 
-        private void UpdateCanvasSize()
-        {
-            if (currentBitmap is null)
-            {
-                if (canvas.Size != new Size(1, 1))
-                {
-                    canvas.Size = new Size(1, 1);
-                }
-
-                return;
-            }
-
-            var nextSize = new Size(
-                Math.Max(1, (int)Math.Round(currentBitmap.Width * canvas.Zoom)),
-                Math.Max(1, (int)Math.Round(currentBitmap.Height * canvas.Zoom)));
-
-            if (canvas.Size != nextSize)
-            {
-                canvas.Size = nextSize;
-            }
-        }
-
+        //-------------------------------------------------------------------------------
+        // ファイル名と変更状態をウィンドウタイトルへ表示する処理
+        //-------------------------------------------------------------------------------
         private void UpdateWindowTitle()
         {
             var name = string.IsNullOrWhiteSpace(currentFilePath) ? "無題" : Path.GetFileName(currentFilePath);
             Text = $"{name}{(isDirty ? "*" : string.Empty)} - Ninja_Gecho";
         }
 
+        //-------------------------------------------------------------------------------
+        // 画像と履歴の有無に応じて操作の有効状態を更新する処理
+        //-------------------------------------------------------------------------------
         private void UpdateUiState()
         {
             var hasImage = currentBitmap is not null;
@@ -376,18 +231,13 @@ namespace Image_ToukaMan
             rectangleModeButton.Enabled = hasImage;
             colorModeButton.Enabled = hasImage;
             eraserModeButton.Enabled = hasImage;
+            panModeButton.Enabled = hasImage;
+            panModeMenuItem.Enabled = hasImage;
         }
 
-        private void UpdateCanvasPanelBackground()
-        {
-            canvasPanel.BackgroundImage?.Dispose();
-            canvasPanel.BackgroundImage = CreateCheckerboardBitmap(
-                24,
-                ControlPaint.Light(canvas.AccentColor, 0.1f),
-                canvas.AccentColor);
-            canvasPanel.BackgroundImageLayout = ImageLayout.Tile;
-        }
-
+        //-------------------------------------------------------------------------------
+        // 画像座標と画素情報をステータス欄へ表示する処理
+        //-------------------------------------------------------------------------------
         private void UpdateStatusText(Point? imagePoint)
         {
             if (currentBitmap is null)
@@ -406,16 +256,26 @@ namespace Image_ToukaMan
             statusLabel.Text = $"({imagePoint.Value.X},{imagePoint.Value.Y}) A={color.A} RGB=({color.R},{color.G},{color.B})";
         }
 
-        private bool ConfirmDiscardChanges()
+        //-------------------------------------------------------------------------------
+        // 未保存の編集を破棄してよいか確認する処理（終了時と画像の開き直し時で文言を分ける）
+        // 戻り値: true のとき操作を中止する
+        //-------------------------------------------------------------------------------
+        private bool ConfirmDiscardChanges(bool closing = false)
         {
             if (!isDirty || currentBitmap is null)
             {
                 return false;
             }
 
-            return MessageBox.Show(this, "未保存の変更があります。破棄して続行しますか。", "確認", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes;
+            var message = closing
+                ? "未保存の変更があります。破棄して終了しますか？"
+                : "未保存の変更があります。破棄して新しい画像を開きますか？";
+            return MessageBox.Show(this, message, "確認", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes;
         }
 
+        //-------------------------------------------------------------------------------
+        // 操作方法とCLIの案内を表示する処理
+        //-------------------------------------------------------------------------------
         private void ShowHelpMessage()
         {
             var text =
@@ -423,11 +283,17 @@ namespace Image_ToukaMan
                 "塗りつぶしは連続領域、色選択は同色全体、四角形は範囲指定、消しゴムはドラッグ対応です。\r\n" +
                 "四角形と消しゴムは Shift を押しながら使うと不透明(255)へ戻せます。\r\n" +
                 "Ctrl+マウスホイールで拡大率を変更できます。\r\n" +
-                "メニューの「画像変換」から、画像やフォルダのドラッグ&ドロップで PNG / JPEG / BMP への一括変換ができます。";
+                "拡大時はマウスホイールの押し込みドラッグ、または移動モードの左ドラッグで表示位置を移動できます。\r\n" +
+                "画像をウィンドウへドロップすると編集用に開きます。\r\n" +
+                "メニューの「画像変換」を押してから画像やフォルダをドロップすると、PNG / JPEG / BMP への一括変換ができます。\r\n" +
+                "コマンドラインからも操作できます（Ninja_Gecho.exe --help）。";
 
             MessageBox.Show(this, text, "使い方", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
+        //-------------------------------------------------------------------------------
+        // 画像座標が画像の範囲内か判定する処理
+        //-------------------------------------------------------------------------------
         private bool IsInsideImage(Point point)
         {
             return currentBitmap is not null &&
@@ -449,38 +315,8 @@ namespace Image_ToukaMan
         }
 
         //-------------------------------------------------------------------------------
-        // 再描画やキャンバスサイズ更新の前後でスクロール位置を維持する処理
+        // ドラッグ座標を画像の範囲内へ補正する処理
         //-------------------------------------------------------------------------------
-        private void PreserveCanvasScroll(Action updateAction)
-        {
-            var scrollX = -canvasPanel.AutoScrollPosition.X;
-            var scrollY = -canvasPanel.AutoScrollPosition.Y;
-
-            updateAction();
-
-            if (scrollX <= 0 && scrollY <= 0)
-            {
-                return;
-            }
-
-            RestoreCanvasScroll(scrollX, scrollY);
-
-            if (canvasPanel.IsHandleCreated)
-            {
-                BeginInvoke(() => RestoreCanvasScroll(scrollX, scrollY));
-            }
-        }
-
-        //-------------------------------------------------------------------------------
-        // AutoScroll の遅延レイアウト後にも指定位置へ戻す処理
-        //-------------------------------------------------------------------------------
-        private void RestoreCanvasScroll(int scrollX, int scrollY)
-        {
-            canvasPanel.AutoScrollPosition = new Point(
-                Math.Clamp(scrollX, 0, canvasPanel.HorizontalScroll.Maximum),
-                Math.Clamp(scrollY, 0, canvasPanel.VerticalScroll.Maximum));
-        }
-
         private Point ClampToImage(Point point)
         {
             if (currentBitmap is null)
@@ -493,6 +329,9 @@ namespace Image_ToukaMan
                 Math.Clamp(point.Y, 0, currentBitmap.Height - 1));
         }
 
+        //-------------------------------------------------------------------------------
+        // 開始点と終了点から選択矩形を作る処理
+        //-------------------------------------------------------------------------------
         private static Rectangle CreateRectangle(Point start, Point end)
         {
             var left = Math.Min(start.X, end.X);
@@ -503,209 +342,11 @@ namespace Image_ToukaMan
         }
 
         //-------------------------------------------------------------------------------
-        // 主線候補を膨張させた保護マスクを作成する処理
+        // PNGデータを含めて透過画像をクリップボードへコピーする処理
         //-------------------------------------------------------------------------------
-        private static bool[] CreateProtectedLineMask(PixelBuffer pixels, Color sourceColor, int tolerance)
-        {
-            var sourceLuminance = GetLuminance(sourceColor);
-            var lineMask = new bool[pixels.Width * pixels.Height];
-
-            for (var y = 0; y < pixels.Height; y++)
-            {
-                for (var x = 0; x < pixels.Width; x++)
-                {
-                    var color = pixels.GetColor(x, y);
-                    if (IsProtectedLineCandidate(sourceColor, sourceLuminance, color, tolerance))
-                    {
-                        lineMask[(y * pixels.Width) + x] = true;
-                    }
-                }
-            }
-
-            var protectedMask = new bool[lineMask.Length];
-            for (var y = 0; y < pixels.Height; y++)
-            {
-                for (var x = 0; x < pixels.Width; x++)
-                {
-                    if (!lineMask[(y * pixels.Width) + x])
-                    {
-                        continue;
-                    }
-
-                    for (var yy = -LineProtectionRadius; yy <= LineProtectionRadius; yy++)
-                    {
-                        for (var xx = -LineProtectionRadius; xx <= LineProtectionRadius; xx++)
-                        {
-                            if ((xx * xx) + (yy * yy) > LineProtectionRadius * LineProtectionRadius)
-                            {
-                                continue;
-                            }
-
-                            var targetX = x + xx;
-                            var targetY = y + yy;
-                            if (targetX < 0 || targetY < 0 || targetX >= pixels.Width || targetY >= pixels.Height)
-                            {
-                                continue;
-                            }
-
-                            protectedMask[(targetY * pixels.Width) + targetX] = true;
-                        }
-                    }
-                }
-            }
-
-            return protectedMask;
-        }
-
-        //-------------------------------------------------------------------------------
-        // 主線として保護する色かどうかを判定する処理
-        //-------------------------------------------------------------------------------
-        private static bool IsProtectedLineCandidate(Color sourceColor, int sourceLuminance, Color targetColor, int tolerance)
-        {
-            if (targetColor.A <= 32 || IsColorMatch(sourceColor, targetColor, tolerance))
-            {
-                return false;
-            }
-
-            var targetLuminance = GetLuminance(targetColor);
-            var maxDelta = Math.Max(
-                Math.Abs(sourceColor.R - targetColor.R),
-                Math.Max(Math.Abs(sourceColor.G - targetColor.G), Math.Abs(sourceColor.B - targetColor.B)));
-
-            return targetLuminance < 96 ||
-                   targetLuminance < sourceLuminance - 35 ||
-                   (targetLuminance < 180 && maxDelta > tolerance + 80);
-        }
-
-        //-------------------------------------------------------------------------------
-        // RGBの各成分が誤差許容範囲内か判定する処理
-        //-------------------------------------------------------------------------------
-        private static bool IsColorMatch(Color source, Color target, int tolerance)
-        {
-            return Math.Abs(source.R - target.R) <= tolerance &&
-                   Math.Abs(source.G - target.G) <= tolerance &&
-                   Math.Abs(source.B - target.B) <= tolerance;
-        }
-
-        //-------------------------------------------------------------------------------
-        // 色の明るさを算出する処理
-        //-------------------------------------------------------------------------------
-        private static int GetLuminance(Color color)
-        {
-            return (int)Math.Round((color.R * 0.299) + (color.G * 0.587) + (color.B * 0.114));
-        }
-
-        //-------------------------------------------------------------------------------
-        // Bitmap を 32bit ARGB の配列として編集する処理
-        //-------------------------------------------------------------------------------
-        private static void EditBitmapPixels(Bitmap bitmap, Action<PixelBuffer> editAction)
-        {
-            var rect = new Rectangle(0, 0, bitmap.Width, bitmap.Height);
-            var data = bitmap.LockBits(rect, ImageLockMode.ReadWrite, PixelFormat.Format32bppArgb);
-            try
-            {
-                var buffer = new byte[Math.Abs(data.Stride) * bitmap.Height];
-                Marshal.Copy(data.Scan0, buffer, 0, buffer.Length);
-                editAction(new PixelBuffer(buffer, bitmap.Width, bitmap.Height, data.Stride));
-                Marshal.Copy(buffer, 0, data.Scan0, buffer.Length);
-            }
-            finally
-            {
-                bitmap.UnlockBits(data);
-            }
-        }
-
-        //-------------------------------------------------------------------------------
-        // Bitmap を 32bit ARGB の配列として読み取る処理
-        //-------------------------------------------------------------------------------
-        private static void ReadBitmapPixels(Bitmap bitmap, Action<PixelBuffer> readAction)
-        {
-            var rect = new Rectangle(0, 0, bitmap.Width, bitmap.Height);
-            var data = bitmap.LockBits(rect, ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
-            try
-            {
-                var buffer = new byte[Math.Abs(data.Stride) * bitmap.Height];
-                Marshal.Copy(data.Scan0, buffer, 0, buffer.Length);
-                readAction(new PixelBuffer(buffer, bitmap.Width, bitmap.Height, data.Stride));
-            }
-            finally
-            {
-                bitmap.UnlockBits(data);
-            }
-        }
-
-        //-------------------------------------------------------------------------------
-        // 透明ピクセルに隣接しているかを判定する処理
-        //-------------------------------------------------------------------------------
-        private static bool HasTransparentNeighbor(PixelBuffer pixels, int x, int y)
-        {
-            for (var yy = -1; yy <= 1; yy++)
-            {
-                for (var xx = -1; xx <= 1; xx++)
-                {
-                    if (xx == 0 && yy == 0)
-                    {
-                        continue;
-                    }
-
-                    if (pixels.GetAlpha(x + xx, y + yy) == 0)
-                    {
-                        return true;
-                    }
-                }
-            }
-
-            return false;
-        }
-
-        //-------------------------------------------------------------------------------
-        // ふちのピクセルに設定する不透明度を算出する処理
-        //-------------------------------------------------------------------------------
-        private static int EstimateEdgeAlpha(PixelBuffer pixels, int x, int y)
-        {
-            var transparentNeighbors = 0;
-            for (var yy = -1; yy <= 1; yy++)
-            {
-                for (var xx = -1; xx <= 1; xx++)
-                {
-                    if (xx == 0 && yy == 0)
-                    {
-                        continue;
-                    }
-
-                    if (pixels.GetAlpha(x + xx, y + yy) == 0)
-                    {
-                        transparentNeighbors++;
-                    }
-                }
-            }
-
-            return Math.Clamp(255 - (transparentNeighbors * 32), 0, 255);
-        }
-
-        private static Bitmap CloneBitmap(Image source)
-        {
-            var bitmap = new Bitmap(source.Width, source.Height, PixelFormat.Format32bppArgb);
-            using var graphics = Graphics.FromImage(bitmap);
-            graphics.DrawImage(source, 0, 0, source.Width, source.Height);
-            return bitmap;
-        }
-
-        private static Bitmap CreateCheckerboardBitmap(int cellSize, Color lightColor, Color darkColor)
-        {
-            var bitmap = new Bitmap(cellSize * 2, cellSize * 2, PixelFormat.Format32bppArgb);
-            using var graphics = Graphics.FromImage(bitmap);
-            using var lightBrush = new SolidBrush(lightColor);
-            using var darkBrush = new SolidBrush(darkColor);
-            graphics.FillRectangle(lightBrush, 0, 0, bitmap.Width, bitmap.Height);
-            graphics.FillRectangle(darkBrush, 0, 0, cellSize, cellSize);
-            graphics.FillRectangle(darkBrush, cellSize, cellSize, cellSize, cellSize);
-            return bitmap;
-        }
-
         private void CopyBitmapWithTransparencyToClipboard(Bitmap source)
         {
-            var bitmapCopy = CloneBitmap(source);
+            var bitmapCopy = ImageProcessor.CloneBitmap(source);
             using var pngStream = new MemoryStream();
             bitmapCopy.Save(pngStream, ImageFormat.Png);
             pngStream.Position = 0;
@@ -716,6 +357,9 @@ namespace Image_ToukaMan
             Clipboard.SetDataObject(dataObject, true);
         }
 
+        //-------------------------------------------------------------------------------
+        // クリップボードから透過を維持した画像を取得する処理
+        //-------------------------------------------------------------------------------
         private Bitmap? GetBitmapFromClipboardPreservingTransparency()
         {
             IDataObject? dataObject;
@@ -737,18 +381,21 @@ namespace Image_ToukaMan
                 pngStream.CopyTo(buffer);
                 buffer.Position = 0;
                 using var image = Image.FromStream(buffer);
-                return CloneBitmap(image);
+                return ImageProcessor.CloneBitmap(image);
             }
 
             if (dataObject?.GetDataPresent(DataFormats.Bitmap) == true &&
                 dataObject.GetData(DataFormats.Bitmap) is Image imageFromClipboard)
             {
-                return CloneBitmap(imageFromClipboard);
+                return ImageProcessor.CloneBitmap(imageFromClipboard);
             }
 
             return null;
         }
 
+        //-------------------------------------------------------------------------------
+        // UndoとRedoの履歴画像を破棄する処理
+        //-------------------------------------------------------------------------------
         private void ClearHistory()
         {
             foreach (var bitmap in undoHistory)
@@ -768,55 +415,5 @@ namespace Image_ToukaMan
 
         private int Tolerance => (int)toleranceInput.Value;
 
-        private readonly struct PixelBuffer(byte[] buffer, int width, int height, int stride)
-        {
-            public int Width { get; } = width;
-
-            public int Height { get; } = height;
-
-            //-------------------------------------------------------------------------------
-            // 指定座標の色を取得する処理
-            //-------------------------------------------------------------------------------
-            public Color GetColor(int x, int y)
-            {
-                var offset = GetOffset(x, y);
-                return Color.FromArgb(buffer[offset + 3], buffer[offset + 2], buffer[offset + 1], buffer[offset]);
-            }
-
-            //-------------------------------------------------------------------------------
-            // 指定座標の不透明度を取得する処理
-            //-------------------------------------------------------------------------------
-            public int GetAlpha(int x, int y)
-            {
-                return buffer[GetOffset(x, y) + 3];
-            }
-
-            //-------------------------------------------------------------------------------
-            // 指定座標の不透明度を設定する処理
-            //-------------------------------------------------------------------------------
-            public void SetAlpha(int x, int y, int alpha)
-            {
-                buffer[GetOffset(x, y) + 3] = (byte)Math.Clamp(alpha, 0, 255);
-            }
-
-            //-------------------------------------------------------------------------------
-            // 指定座標の色が基準色の誤差許容範囲内か判定する処理
-            //-------------------------------------------------------------------------------
-            public bool IsColorMatch(int x, int y, Color source, int tolerance)
-            {
-                var offset = GetOffset(x, y);
-                return Math.Abs(buffer[offset + 2] - source.R) <= tolerance &&
-                       Math.Abs(buffer[offset + 1] - source.G) <= tolerance &&
-                       Math.Abs(buffer[offset] - source.B) <= tolerance;
-            }
-
-            //-------------------------------------------------------------------------------
-            // 指定座標の配列位置を取得する処理
-            //-------------------------------------------------------------------------------
-            private int GetOffset(int x, int y)
-            {
-                return (y * Math.Abs(stride)) + (x * 4);
-            }
-        }
     }
 }

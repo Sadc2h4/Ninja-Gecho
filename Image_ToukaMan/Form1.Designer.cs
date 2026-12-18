@@ -25,6 +25,9 @@ namespace Image_ToukaMan
         /// <summary>
         ///  Required method for Designer support.
         /// </summary>
+        //-------------------------------------------------------------------------------
+        // デザイナーで編集可能なフォームのコントロールを初期化する処理
+        //-------------------------------------------------------------------------------
         private void InitializeComponent()
         {
             components = new System.ComponentModel.Container();
@@ -49,6 +52,7 @@ namespace Image_ToukaMan
             rectangleModeMenuItem = new ToolStripMenuItem();
             colorModeMenuItem = new ToolStripMenuItem();
             eraserModeMenuItem = new ToolStripMenuItem();
+            panModeMenuItem = new ToolStripMenuItem();
             toolStripSeparator11 = new ToolStripSeparator();
             finishMenuItem = new ToolStripMenuItem();
             viewMenuItem = new ToolStripMenuItem();
@@ -70,6 +74,7 @@ namespace Image_ToukaMan
             rectangleModeButton = new ToolStripButton();
             colorModeButton = new ToolStripButton();
             eraserModeButton = new ToolStripButton();
+            panModeButton = new ToolStripButton();
             finishButton = new ToolStripButton();
             toolStripSeparator3 = new ToolStripSeparator();
             alphaLabel = new ToolStripLabel();
@@ -89,6 +94,7 @@ namespace Image_ToukaMan
             statusLabel = new ToolStripStatusLabel();
             modeStatusLabel = new ToolStripStatusLabel();
             canvasPanel = new Panel();
+            canvas = new ImageCanvas();
             canvasMenuStrip = new ContextMenuStrip(components);
             contextCopyMenuItem = new ToolStripMenuItem();
             contextFinishMenuItem = new ToolStripMenuItem();
@@ -158,7 +164,7 @@ namespace Image_ToukaMan
             // 
             // editMenuItem
             // 
-            editMenuItem.DropDownItems.AddRange(new ToolStripItem[] { undoMenuItem, redoMenuItem, toolStripSeparator9, copyMenuItem, pasteMenuItem, toolStripSeparator10, fillModeMenuItem, protectedFillModeMenuItem, rectangleModeMenuItem, colorModeMenuItem, eraserModeMenuItem, toolStripSeparator11, finishMenuItem });
+            editMenuItem.DropDownItems.AddRange(new ToolStripItem[] { undoMenuItem, redoMenuItem, toolStripSeparator9, copyMenuItem, pasteMenuItem, toolStripSeparator10, fillModeMenuItem, protectedFillModeMenuItem, rectangleModeMenuItem, colorModeMenuItem, eraserModeMenuItem, panModeMenuItem, toolStripSeparator11, finishMenuItem });
             editMenuItem.Name = "editMenuItem";
             editMenuItem.Size = new Size(71, 24);
             editMenuItem.Text = "編集(&E)";
@@ -230,6 +236,12 @@ namespace Image_ToukaMan
             eraserModeMenuItem.Size = new Size(240, 26);
             eraserModeMenuItem.Text = "消しゴムモード(&E)";
             // 
+            // panModeMenuItem
+            //
+            panModeMenuItem.Name = "panModeMenuItem";
+            panModeMenuItem.Size = new Size(240, 26);
+            panModeMenuItem.Text = "移動モード(&M)";
+            //
             // toolStripSeparator11
             // 
             toolStripSeparator11.Name = "toolStripSeparator11";
@@ -289,7 +301,7 @@ namespace Image_ToukaMan
             // 
             toolStrip1.GripStyle = ToolStripGripStyle.Hidden;
             toolStrip1.ImageScalingSize = new Size(20, 20);
-            toolStrip1.Items.AddRange(new ToolStripItem[] { openButton, saveButton, pasteButton, toolStripSeparator1, undoButton, redoButton, toolStripSeparator2, fillModeButton, protectedFillModeButton, rectangleModeButton, colorModeButton, eraserModeButton, finishButton, toolStripSeparator3, toleranceLabel, toleranceInputHost, toleranceTrackHost, toolStripSeparator4, alphaLabel, alphaInputHost, alphaTrackHost, toolStripSeparator5, zoomLabel, zoomComboHost, toolStripSeparator6, backgroundLabel, backgroundComboHost });
+            toolStrip1.Items.AddRange(new ToolStripItem[] { openButton, saveButton, pasteButton, toolStripSeparator1, undoButton, redoButton, toolStripSeparator2, fillModeButton, protectedFillModeButton, rectangleModeButton, colorModeButton, eraserModeButton, panModeButton, finishButton, toolStripSeparator3, toleranceLabel, toleranceInputHost, toleranceTrackHost, toolStripSeparator4, alphaLabel, alphaInputHost, alphaTrackHost, toolStripSeparator5, zoomLabel, zoomComboHost, toolStripSeparator6, backgroundLabel, backgroundComboHost });
             toolStrip1.Location = new Point(0, 28);
             toolStrip1.Name = "toolStrip1";
             toolStrip1.Padding = new Padding(6, 2, 6, 2);
@@ -381,6 +393,14 @@ namespace Image_ToukaMan
             eraserModeButton.Size = new Size(30, 56);
             eraserModeButton.Text = "消";
             // 
+            // panModeButton
+            //
+            panModeButton.CheckOnClick = true;
+            panModeButton.DisplayStyle = ToolStripItemDisplayStyle.Text;
+            panModeButton.Name = "panModeButton";
+            panModeButton.Size = new Size(30, 56);
+            panModeButton.Text = "移";
+            //
             // finishButton
             // 
             finishButton.DisplayStyle = ToolStripItemDisplayStyle.Text;
@@ -487,7 +507,7 @@ namespace Image_ToukaMan
             // 
             // canvasPanel
             // 
-            canvasPanel.AutoScroll = true;
+            canvasPanel.Controls.Add(canvas);
             canvasPanel.BackColor = SystemColors.AppWorkspace;
             canvasPanel.ContextMenuStrip = canvasMenuStrip;
             canvasPanel.Dock = DockStyle.Fill;
@@ -495,6 +515,17 @@ namespace Image_ToukaMan
             canvasPanel.Name = "canvasPanel";
             canvasPanel.Size = new Size(1320, 647);
             canvasPanel.TabIndex = 3;
+            //
+            // canvas
+            //
+            canvas.AllowDrop = true;
+            canvas.ContextMenuStrip = canvasMenuStrip;
+            canvas.Dock = DockStyle.Fill;
+            canvas.Location = new Point(0, 0);
+            canvas.Margin = new Padding(0);
+            canvas.Name = "canvas";
+            canvas.Size = new Size(1320, 647);
+            canvas.TabIndex = 0;
             // 
             // canvasMenuStrip
             // 
@@ -594,6 +625,7 @@ namespace Image_ToukaMan
         private ToolStripMenuItem rectangleModeMenuItem;
         private ToolStripMenuItem colorModeMenuItem;
         private ToolStripMenuItem eraserModeMenuItem;
+        private ToolStripMenuItem panModeMenuItem;
         private ToolStripSeparator toolStripSeparator11;
         private ToolStripMenuItem finishMenuItem;
         private ToolStripMenuItem viewMenuItem;
@@ -615,6 +647,7 @@ namespace Image_ToukaMan
         private ToolStripButton rectangleModeButton;
         private ToolStripButton colorModeButton;
         private ToolStripButton eraserModeButton;
+        private ToolStripButton panModeButton;
         private ToolStripButton finishButton;
         private ToolStripSeparator toolStripSeparator3;
         private ToolStripLabel alphaLabel;
@@ -634,6 +667,7 @@ namespace Image_ToukaMan
         private ToolStripStatusLabel statusLabel;
         private ToolStripStatusLabel modeStatusLabel;
         private Panel canvasPanel;
+        private ImageCanvas canvas;
         private ContextMenuStrip canvasMenuStrip;
         private ToolStripMenuItem contextCopyMenuItem;
         private ToolStripMenuItem contextFinishMenuItem;

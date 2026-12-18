@@ -94,4 +94,7 @@
   <data name="FinishButtonIcon" type="System.Resources.ResXFileRef, System.Windows.Forms">
     <value>..\ボタン用アイコン\Star_icon.png;System.Drawing.Bitmap, System.Drawing</value>
   </data>
+  <data name="MoveButtonIcon" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\ボタン用アイコン\move_icon.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
 </root>

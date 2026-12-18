@@ -81,7 +81,7 @@ namespace Image_ToukaMan
         private void ConversionOverlayForm_DragEnter(object? sender, DragEventArgs e)
         {
             if (e.Data?.GetData(DataFormats.FileDrop) is string[] files &&
-                files.Any(path => Directory.Exists(path) || Form1.IsSupportedImageFile(path)))
+                files.Any(path => Directory.Exists(path) || ImageProcessor.IsSupportedImageFile(path)))
             {
                 e.Effect = DragDropEffects.Copy;
             }

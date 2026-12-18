@@ -6,7 +6,6 @@ namespace Image_ToukaMan
     {
         private const int HistoryLimit = 20;
         private const int EraserSize = 16;
-        private const int LineProtectionRadius = 3;
 
         private readonly List<Bitmap> undoHistory = [];
         private readonly List<Bitmap> redoHistory = [];
@@ -22,7 +21,6 @@ namespace Image_ToukaMan
         private readonly int[] zoomPresetPercents = [25, 50, 100, 200, 300, 400];
         private static readonly ResourceManager AppResourceManager = new("Image_ToukaMan.AppResources", typeof(Form1).Assembly);
 
-        private ImageCanvas canvas = null!;
         private NumericUpDown alphaInput = null!;
         private NumericUpDown toleranceInput = null!;
         private TrackBar alphaTrackBar = null!;
@@ -42,11 +40,28 @@ namespace Image_ToukaMan
         private Point dragCurrentPoint;
         private int currentZoomPercent = 100;
 
-        public Form1()
+        private readonly string? initialFilePath;
+        private EditMode previousEditMode = EditMode.Fill;
+
+        //-------------------------------------------------------------------------------
+        // デザイナー用に引数なしでフォームを初期化する処理
+        //-------------------------------------------------------------------------------
+        public Form1() : this(null)
         {
+        }
+
+        //-------------------------------------------------------------------------------
+        // 起動時に開く画像を保持してフォームを初期化する処理
+        //-------------------------------------------------------------------------------
+        public Form1(string? initialFilePath)
+        {
+            this.initialFilePath = initialFilePath;
             InitializeComponent();
         }
 
+        //-------------------------------------------------------------------------------
+        // 画面の初期設定を行い、指定があれば起動時の画像を開く処理
+        //-------------------------------------------------------------------------------
         private void Form1_Load(object sender, EventArgs e)
         {
             InitializeHostedControls();
@@ -60,8 +75,12 @@ namespace Image_ToukaMan
             UpdateWindowTitle();
             UpdateUiState();
             statusLabel.Text = "画像を開くか貼り付けてください。";
+            if (initialFilePath is not null) LoadImageFromFile(initialFilePath);
         }
 
+        //-------------------------------------------------------------------------------
+        // ツールバー内の数値入力と選択欄を初期化する処理
+        //-------------------------------------------------------------------------------
         private void InitializeHostedControls()
         {
             alphaInput = (NumericUpDown)alphaInputHost.Control;
@@ -93,6 +112,9 @@ namespace Image_ToukaMan
             ConfigureHost(backgroundComboHost, 72);
         }
 
+        //-------------------------------------------------------------------------------
+        // 不透明度と許容度の数値入力を設定する処理
+        //-------------------------------------------------------------------------------
         private static void ConfigureNumberInput(NumericUpDown input, int value)
         {
             input.Minimum = 0;
@@ -102,6 +124,9 @@ namespace Image_ToukaMan
             input.BorderStyle = BorderStyle.FixedSingle;
         }
 
+        //-------------------------------------------------------------------------------
+        // 不透明度と許容度のスライダーを設定する処理
+        //-------------------------------------------------------------------------------
         private static void ConfigureTrackBar(TrackBar trackBar, int value)
         {
             trackBar.Minimum = 0;
@@ -113,27 +138,28 @@ namespace Image_ToukaMan
             trackBar.Height = 24;
         }
 
+        //-------------------------------------------------------------------------------
+        // ツールバー内のコントロール幅を設定する処理
+        //-------------------------------------------------------------------------------
         private static void ConfigureHost(ToolStripControlHost host, int width)
         {
             host.AutoSize = false;
             host.Width = width;
         }
 
+        //-------------------------------------------------------------------------------
+        // キャンバスをパネル全面に配置してドロップを有効にする処理
+        //-------------------------------------------------------------------------------
         private void InitializeCanvas()
         {
-            canvas = new ImageCanvas
-            {
-                Location = Point.Empty,
-                Margin = Padding.Empty,
-                ContextMenuStrip = canvasMenuStrip,
-                AllowDrop = true
-            };
-
+            canvas.Dock = DockStyle.Fill;
             AllowDrop = true;
             canvasPanel.AllowDrop = true;
-            canvasPanel.Controls.Add(canvas);
         }
 
+        //-------------------------------------------------------------------------------
+        // メニューとツールバーおよびキャンバスのイベントを接続する処理
+        //-------------------------------------------------------------------------------
         private void WireCommands()
         {
             openMenuItem.Click += (_, _) => OpenImage();
@@ -150,6 +176,7 @@ namespace Image_ToukaMan
             rectangleModeMenuItem.Click += (_, _) => SetEditMode(EditMode.Rectangle);
             colorModeMenuItem.Click += (_, _) => SetEditMode(EditMode.ColorSelect);
             eraserModeMenuItem.Click += (_, _) => SetEditMode(EditMode.Eraser);
+            panModeMenuItem.Click += (_, _) => TogglePanMode();
             finishMenuItem.Click += (_, _) => FinishEdges();
             convertMenuItem.Click += (_, _) => ShowConversionOverlay();
             usageMenuItem.Click += (_, _) => ShowHelpMessage();
@@ -167,6 +194,7 @@ namespace Image_ToukaMan
             rectangleModeButton.Click += (_, _) => SetEditMode(EditMode.Rectangle);
             colorModeButton.Click += (_, _) => SetEditMode(EditMode.ColorSelect);
             eraserModeButton.Click += (_, _) => SetEditMode(EditMode.Eraser);
+            panModeButton.Click += (_, _) => TogglePanMode();
             finishButton.Click += (_, _) => FinishEdges();
 
             contextCopyMenuItem.Click += (_, _) => CopyImageToClipboard();
@@ -206,6 +234,9 @@ namespace Image_ToukaMan
             editMenuItem.DropDownOpening += (_, _) => UpdateModeChecks();
         }
 
+        //-------------------------------------------------------------------------------
+        // ツールバーに各モードのアイコンを読み込む処理
+        //-------------------------------------------------------------------------------
         private void LoadToolbarIcons()
         {
             LoadToolbarButtonIcon(openButton, "OpenButtonIcon", "画像を開く");
@@ -218,9 +249,13 @@ namespace Image_ToukaMan
             LoadToolbarButtonIcon(rectangleModeButton, "RectangleButtonIcon", "四角形モード");
             LoadToolbarButtonIcon(colorModeButton, "ColorButtonIcon", "色選択モード");
             LoadToolbarButtonIcon(eraserModeButton, "EraserButtonIcon", "消しゴムモード");
+            LoadToolbarButtonIcon(panModeButton, "MoveButtonIcon", "移動モード（もう一度押すと解除）");
             LoadToolbarButtonIcon(finishButton, "FinishButtonIcon", "フィニッシュ");
         }
 
+        //-------------------------------------------------------------------------------
+        // Enterキーで入力した表示倍率を適用する処理
+        //-------------------------------------------------------------------------------
         private void ZoomComboBox_KeyDown(object? sender, KeyEventArgs e)
         {
             if (e.KeyCode != Keys.Enter)
@@ -233,6 +268,9 @@ namespace Image_ToukaMan
             e.SuppressKeyPress = true;
         }
 
+        //-------------------------------------------------------------------------------
+        // リソースからボタンのアイコンと説明を設定する処理
+        //-------------------------------------------------------------------------------
         private static void LoadToolbarButtonIcon(ToolStripButton button, string resourceKey, string toolTip)
         {
             button.AutoSize = false;
@@ -250,6 +288,9 @@ namespace Image_ToukaMan
             button.BackgroundImage = new Bitmap(resourceBitmap);
         }
 
+        //-------------------------------------------------------------------------------
+        // アプリケーションのアイコンをフォームへ設定する処理
+        //-------------------------------------------------------------------------------
         private void ApplyAppIcon()
         {
             if (AppResourceManager.GetObject("AppIcon") is not Icon resourceIcon)
@@ -260,6 +301,9 @@ namespace Image_ToukaMan
             Icon = (Icon)resourceIcon.Clone();
         }
 
+        //-------------------------------------------------------------------------------
+        // 数値入力の不透明度をスライダーへ反映する処理
+        //-------------------------------------------------------------------------------
         private void SyncAlphaFromInput()
         {
             if (alphaTrackBar.Value != (int)alphaInput.Value)
@@ -268,6 +312,9 @@ namespace Image_ToukaMan
             }
         }
 
+        //-------------------------------------------------------------------------------
+        // スライダーの不透明度を数値入力へ反映する処理
+        //-------------------------------------------------------------------------------
         private void SyncAlphaFromTrack()
         {
             if (alphaInput.Value != alphaTrackBar.Value)
@@ -276,6 +323,9 @@ namespace Image_ToukaMan
             }
         }
 
+        //-------------------------------------------------------------------------------
+        // 数値入力の誤差許容度をスライダーへ反映する処理
+        //-------------------------------------------------------------------------------
         private void SyncToleranceFromInput()
         {
             if (toleranceTrackBar.Value != (int)toleranceInput.Value)
@@ -284,6 +334,9 @@ namespace Image_ToukaMan
             }
         }
 
+        //-------------------------------------------------------------------------------
+        // スライダーの誤差許容度を数値入力へ反映する処理
+        //-------------------------------------------------------------------------------
         private void SyncToleranceFromTrack()
         {
             if (toleranceInput.Value != toleranceTrackBar.Value)
@@ -292,6 +345,9 @@ namespace Image_ToukaMan
             }
         }
 
+        //-------------------------------------------------------------------------------
+        // 画像の有無に応じて右クリックメニューを有効にする処理
+        //-------------------------------------------------------------------------------
         private void CanvasMenuStrip_Opening(object? sender, System.ComponentModel.CancelEventArgs e)
         {
             var hasImage = currentBitmap is not null;
@@ -306,18 +362,24 @@ namespace Image_ToukaMan
             }
         }
 
+        //-------------------------------------------------------------------------------
+        // 未保存の変更を確認して終了を制御する処理
+        //-------------------------------------------------------------------------------
         private void Form1_FormClosing(object? sender, FormClosingEventArgs e)
         {
-            if (ConfirmDiscardChanges())
+            if (ConfirmDiscardChanges(closing: true))
             {
                 e.Cancel = true;
             }
         }
 
+        //-------------------------------------------------------------------------------
+        // 対応画像とフォルダおよび画像データのドロップを受け付ける処理
+        //-------------------------------------------------------------------------------
         private void Form1_DragEnter(object? sender, DragEventArgs e)
         {
             if (e.Data?.GetData(DataFormats.FileDrop) is string[] files &&
-                files.Any(path => Directory.Exists(path) || IsSupportedImageFile(path)))
+                files.Any(path => Directory.Exists(path) || ImageProcessor.IsSupportedImageFile(path)))
             {
                 e.Effect = DragDropEffects.Copy;
                 return;
@@ -329,57 +391,30 @@ namespace Image_ToukaMan
             }
         }
 
+        //-------------------------------------------------------------------------------
+        // 通常のドロップでは最初の対応画像を編集用に開く処理
+        //-------------------------------------------------------------------------------
         private void Form1_DragDrop(object? sender, DragEventArgs e)
         {
             if (e.Data?.GetData(DataFormats.FileDrop) is string[] files && files.Length > 0)
             {
-                var imageFiles = files.Where(IsSupportedImageFile).ToArray();
-
-                // フォルダを含む、または複数画像のドロップは拡張子変換として扱う
-                if (files.Any(Directory.Exists) || imageFiles.Length > 1)
+                var imageFile = files.FirstOrDefault(path => File.Exists(path) && ImageProcessor.IsSupportedImageFile(path));
+                if (imageFile is null)
                 {
-                    ConvertDroppedPaths(files);
+                    statusLabel.Text = "フォルダや複数画像の拡張子変換は、メニューの「画像変換」を押してからドロップしてください。";
                     return;
                 }
-
-                if (imageFiles.Length == 1)
-                {
-                    HandleSingleImageDrop(imageFiles[0]);
-                }
-
+                if (ConfirmDiscardChanges()) return;
+                LoadImageFromFile(imageFile);
+                if (files.Length > 1)
+                    statusLabel.Text = "複数ドロップされたため最初の画像を開きました。一括変換はメニューの「画像変換」から行えます。";
                 return;
             }
-
             if (e.Data?.GetData(DataFormats.Bitmap) is Image image)
             {
+                if (ConfirmDiscardChanges()) return;
                 using var bitmap = new Bitmap(image);
                 LoadBitmap(bitmap, null);
-            }
-        }
-
-        //-------------------------------------------------------------------------------
-        // 単体画像のドロップ時に編集用に開くか拡張子変換するかを選択させる処理
-        //-------------------------------------------------------------------------------
-        private void HandleSingleImageDrop(string filePath)
-        {
-            var openButton = new TaskDialogButton("編集用に開く");
-            var convertButton = new TaskDialogButton("拡張子を変換");
-            var page = new TaskDialogPage
-            {
-                Caption = "画像のドロップ",
-                Heading = "ドロップした画像の処理を選択してください。",
-                Text = Path.GetFileName(filePath),
-                Buttons = { openButton, convertButton, TaskDialogButton.Cancel }
-            };
-
-            var result = TaskDialog.ShowDialog(this, page);
-            if (result == openButton)
-            {
-                LoadImageFromFile(filePath);
-            }
-            else if (result == convertButton)
-            {
-                ConvertDroppedPaths([filePath]);
             }
         }
 
@@ -411,16 +446,37 @@ namespace Image_ToukaMan
             }
         }
 
+        //-------------------------------------------------------------------------------
+        // 編集モードと移動操作を切り替えて選択状態を更新する処理
+        //-------------------------------------------------------------------------------
         private void SetEditMode(EditMode mode)
         {
+            if (mode == EditMode.Pan && currentMode != EditMode.Pan) previousEditMode = currentMode;
+            isRectangleDragging = false;
+            isErasing = false;
+            canvas.SelectionRectangle = Rectangle.Empty;
             currentMode = mode;
+            canvas.PanWithLeftButton = mode == EditMode.Pan;
             UpdateModeChecks();
             modeStatusLabel.Text = $"モード: {GetModeLabel(mode)}";
-            canvas.Cursor = Cursors.Cross;
+            canvas.Cursor = mode == EditMode.Pan ? Cursors.Hand : Cursors.Cross;
         }
 
+        //-------------------------------------------------------------------------------
+        // 移動モードを切り替え、解除時には直前の編集モードへ戻す処理
+        //-------------------------------------------------------------------------------
+        private void TogglePanMode()
+        {
+            SetEditMode(currentMode == EditMode.Pan ? previousEditMode : EditMode.Pan);
+        }
+
+        //-------------------------------------------------------------------------------
+        // 現在のモードに合わせてボタンとメニューを選択表示する処理
+        //-------------------------------------------------------------------------------
         private void UpdateModeChecks()
         {
+            panModeButton.Checked = currentMode == EditMode.Pan;
+            panModeMenuItem.Checked = currentMode == EditMode.Pan;
             fillModeButton.Checked = currentMode == EditMode.Fill;
             protectedFillModeButton.Checked = currentMode == EditMode.ProtectedFill;
             rectangleModeButton.Checked = currentMode == EditMode.Rectangle;
@@ -433,6 +489,9 @@ namespace Image_ToukaMan
             eraserModeMenuItem.Checked = currentMode == EditMode.Eraser;
         }
 
+        //-------------------------------------------------------------------------------
+        // 編集モードの日本語表示名を取得する処理
+        //-------------------------------------------------------------------------------
         private static string GetModeLabel(EditMode mode)
         {
             return mode switch
@@ -442,10 +501,14 @@ namespace Image_ToukaMan
                 EditMode.Rectangle => "四角形",
                 EditMode.ColorSelect => "色選択",
                 EditMode.Eraser => "消しゴム",
+                EditMode.Pan => "移動",
                 _ => mode.ToString()
             };
         }
 
+        //-------------------------------------------------------------------------------
+        // 保存と貼り付けのショートカットを処理する処理
+        //-------------------------------------------------------------------------------
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
             if (keyData == (Keys.Control | Keys.V))
@@ -463,6 +526,9 @@ namespace Image_ToukaMan
             return base.ProcessCmdKey(ref msg, keyData);
         }
 
+        //-------------------------------------------------------------------------------
+        // 履歴と編集中の画像を破棄する処理
+        //-------------------------------------------------------------------------------
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
             ClearHistory();
@@ -476,7 +542,8 @@ namespace Image_ToukaMan
             ProtectedFill,
             Rectangle,
             ColorSelect,
-            Eraser
+            Eraser,
+            Pan
         }
     }
 }
